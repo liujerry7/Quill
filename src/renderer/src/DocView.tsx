@@ -4,8 +4,8 @@ import ReactMarkdown from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import remarkMath from 'remark-math'
 
-/** Something open for reading: a Lifeline doc, or a Markdown file added to a folder. */
-export type Reading = { kind: 'lifeline'; docId: string } | { kind: 'file'; id: string }
+/** Something open for reading: a file Lifeline keeps on a thing, or one added to a folder. */
+export type Reading = { kind: 'lifeline'; fileId: string } | { kind: 'file'; id: string }
 
 interface Shown {
   title: string
@@ -34,21 +34,27 @@ async function load(reading: Reading): Promise<Shown> {
       detail: `Markdown file · ${doc.path} · changed ${new Date(doc.modifiedAt).toLocaleString()}`,
     }
   }
-  const result = await window.quill.lifeline.readDoc(reading.docId)
+  const result = await window.quill.lifeline.readFile(reading.fileId)
   if (!result.ok) throw new Error(result.error)
-  const doc = result.value
+  const file = result.value
+  const versions = file.versions > 1 ? ` · ${file.versions} versions kept` : ''
   return {
-    title: doc.title,
-    body: doc.body,
-    detail: `Lifeline doc · last edited ${new Date(doc.updatedAt).toLocaleString()}`,
+    title: file.name,
+    // Lifeline hands over the text of a text file; anything else is a link for an hour.
+    body:
+      file.text ??
+      `Quill shows text files only, and this one is ${file.mime ?? 'of no stated type'}.
+
+[Download it](${file.url}) — that link is good for an hour.`,
+    detail: `Lifeline file${versions} · saved ${new Date(file.at).toLocaleString()}`,
   }
 }
 
-/** A document in the content window, read-only. Lifeline docs are edited in Lifeline, files in your own editor. */
+/** A document in the content window, read-only: Lifeline's copy, or a Markdown file as it is on disk. */
 export function DocView({ reading, closeLabel, onClose }: Props) {
   const [shown, setShown] = useState<Shown | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const key = reading.kind === 'file' ? `file:${reading.id}` : `doc:${reading.docId}`
+  const key = reading.kind === 'file' ? `file:${reading.id}` : `lifeline:${reading.fileId}`
 
   useEffect(() => {
     let cancelled = false

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { homeOf, type LifelineThing } from '../../shared/lifeline'
-import type { PageMeta, Paper } from '../../shared/pages'
+import { isFileLink, type PageMeta, type Paper } from '../../shared/pages'
 import { ThingPicker } from './ThingPicker'
 import type { CheckState } from './useCheckWork'
 import type { ReadState, SaveState } from './usePageTranscript'
@@ -67,7 +67,7 @@ export function PageHeader(props: Props) {
       {save.kind === 'conflict' && (
         <div className="notice error">
           <span>{save.message}</span>
-          <button className="danger" onClick={() => props.onSave(true)}>Replace Lifeline's version</button>
+          <button className="primary" onClick={() => props.onSave(true)}>Save mine as the next version</button>
           <button className="secondary" onClick={props.onDismissSave}>Cancel</button>
         </div>
       )}
@@ -80,7 +80,11 @@ export function PageHeader(props: Props) {
       {save.kind === 'saved' && (
         <div className={`notice${save.todos.error ? ' error' : ''}`}>
           <span>
-            {save.created ? `Saved as a new doc in ${save.project}.` : `Updated in ${save.project}.`}
+            {save.wrote === 'created'
+              ? `Saved as a new file on ${save.thing}.`
+              : save.wrote === 'version'
+                ? `Saved on ${save.thing} as version ${save.version}.`
+                : `Already saved on ${save.thing}, and nothing has changed since.`}
             {save.todos.added.length > 0 &&
               ` Added ${save.todos.added.length === 1 ? 'a to-do' : `${save.todos.added.length} to-dos`}: ${save.todos.added.join('; ')}.`}
             {save.todos.error && ` Some to-dos weren't added: ${save.todos.error}`}
@@ -189,7 +193,9 @@ function FileMenu(props: Props & { folderName: string }) {
               </button>
               <hr />
               <button role="menuitem" disabled={!!whyNotSave || saving} onClick={choose(() => props.onSave())}>
-                <span>{saving ? 'Saving…' : page.lifeline ? 'Update in Lifeline' : 'Save to Lifeline'}</span>
+                <span>
+                  {saving ? 'Saving…' : page.lifeline && isFileLink(page.lifeline) ? 'Update in Lifeline' : 'Save to Lifeline'}
+                </span>
                 <span className="hint">
                   {whyNotSave ??
                     (page.lifeline ? `Last saved ${new Date(page.lifeline.savedAt).toLocaleString()}` : props.folderName)}

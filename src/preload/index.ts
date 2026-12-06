@@ -47,8 +47,8 @@ const lifeline: LifelineApi = {
   isConfigured: () => ipcRenderer.invoke('lifeline:isConfigured'),
   listThings: () => ipcRenderer.invoke('lifeline:listThings'),
   currentThingId: () => ipcRenderer.invoke('lifeline:currentThingId'),
-  listDocs: (projectId) => ipcRenderer.invoke('lifeline:listDocs', projectId),
-  readDoc: (docId) => ipcRenderer.invoke('lifeline:readDoc', docId),
+  listFiles: (thingId) => ipcRenderer.invoke('lifeline:listFiles', thingId),
+  readFile: (fileId) => ipcRenderer.invoke('lifeline:readFile', fileId),
   savePage: (pageId, opts) => ipcRenderer.invoke('lifeline:savePage', pageId, opts),
 }
 

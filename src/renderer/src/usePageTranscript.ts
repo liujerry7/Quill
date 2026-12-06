@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Box, type Editor } from 'tldraw'
-import type { TodoResult } from '../../shared/lifeline'
+import type { TodoResult, Wrote } from '../../shared/lifeline'
 import type { PageMeta } from '../../shared/pages'
 import { isMark, onlyMarks } from './checkMarks'
 
@@ -19,7 +19,15 @@ export type ReadState =
 export type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving' }
-  | { kind: 'saved'; created: boolean; /** The Lifeline project the doc is filed in. */ project: string; todos: TodoResult }
+  | {
+      kind: 'saved'
+      wrote: Wrote
+      /** Which version of the file now holds the transcript. */
+      version: number
+      /** The World thing the file is on, by name. */
+      thing: string
+      todos: TodoResult
+    }
   | { kind: 'conflict'; message: string }
   | { kind: 'error'; message: string }
 
@@ -189,7 +197,7 @@ export function usePageTranscript(page: PageMeta, editor: Editor | null, onSaved
       await flushRef.current() // Lifeline gets exactly what is on screen
       const result = await window.quill.lifeline.savePage(pageId, { overwrite })
       if (result.ok) {
-        setSave({ kind: 'saved', created: result.created, project: result.project, todos: result.todos })
+        setSave({ kind: 'saved', wrote: result.wrote, version: result.version, thing: result.thing, todos: result.todos })
         onSaved()
       } else if (result.conflict) {
         setSave({ kind: 'conflict', message: result.error })

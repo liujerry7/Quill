@@ -4,16 +4,17 @@ import { app } from 'electron'
 import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
-import type {
-  LifelineDoc,
-  LifelineDocMeta,
-  LifelineThing,
-  Result,
-  SaveResult,
-  ThingList,
-  TodoResult,
+import {
+  homeOf,
+  type LifelineFile,
+  type LifelineFileMeta,
+  type LifelineThing,
+  type Result,
+  type SaveResult,
+  type ThingList,
+  type TodoResult,
 } from '../shared/lifeline'
-import type { PageMeta } from '../shared/pages'
+import { isFileLink, type PageMeta } from '../shared/pages'
 import * as pages from './pageStore'
 import { findTodos, todoKey } from './todos'
 
@@ -22,7 +23,7 @@ import { findTodos, todoKey } from './todos'
 
 const CALL_TIMEOUT_MS = 15_000
 
-/** A tool refused the call (bad id, archived doc, …), as opposed to Lifeline being unreachable. */
+/** A tool refused the call (bad id, a thing that's gone, …), as opposed to Lifeline being unreachable. */
 class ToolError extends Error {}
 
 function config(): { url: URL; token: string } | null {
@@ -82,18 +83,26 @@ async function attempt<T>(fn: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
+/** An older Lifeline has neither `list_things` nor files; say which, rather than report it as offline. */
+const MISSING_TOOL = /unknown tool|tool .*not found|not found: \w+|method not found|-32601/i
+
+function needsNewerLifeline(err: unknown, what: string): never {
+  const message = (err as Error).message
+  if (MISSING_TOOL.test(message)) throw new ToolError(`This Lifeline doesn't have \`${what}\` yet. Update Lifeline and restart Quill.`)
+  throw err
+}
+
 // ---- the World's things: Quill's folders (cached, so they still show offline) -----
 
 interface RawThing {
   id: string
   name: string
   kind?: string | null
+  icon?: string | null
   within_id?: string | null
+  also_within_ids?: string[]
   project_ids?: string[]
 }
-
-/** An older Lifeline has no `list_things`; say so rather than report it as being offline. */
-const MISSING_TOOL = /unknown tool|tool .*not found|not found: list_things|method not found|-32601/i
 
 async function fetchThings(): Promise<LifelineThing[]> {
   try {
@@ -102,15 +111,14 @@ async function fetchThings(): Promise<LifelineThing[]> {
         id: t.id,
         name: t.name,
         kind: t.kind ?? null,
+        icon: t.icon ?? null,
         withinId: t.within_id ?? null,
+        alsoWithinIds: t.also_within_ids ?? [],
         projectIds: t.project_ids ?? [],
       }),
     )
   } catch (err) {
-    const message = (err as Error).message
-    if (MISSING_TOOL.test(message))
-      throw new ToolError("This Lifeline doesn't have `list_things` yet, so Quill can't see the World's things. Update Lifeline and restart Quill.")
-    throw err
+    needsNewerLifeline(err, 'list_things')
   }
 }
 
@@ -136,7 +144,7 @@ async function cached<T>(name: string, fetch: () => Promise<T>): Promise<Result<
 }
 
 export async function listThings(): Promise<Result<ThingList>> {
-  const result = await cached('things', fetchThings)
+  const result = await cached('world', fetchThings)
   if (!result.ok) return result
   const { value, ...rest } = result.value
   return { ok: true, value: { things: value, ...rest } }
@@ -161,36 +169,83 @@ export function currentThingId(): Promise<Result<string | null>> {
   })
 }
 
-// ---- docs ---------------------------------------------------------------------------
+// ---- files: what Lifeline keeps on a thing ------------------------------------------
 
-interface RawDoc {
+/** One version of a file, as `list_files` lists them (1 = the first, then the kept ones). */
+interface RawVersion {
+  version: number
   id: string
-  title: string
-  project_id: string
-  project_ids: string[]
-  updated_at: string
-  body?: string
+  name: string
+  mime: string | null
+  size: number | null
+  note: string | null
+  at: string
 }
 
-const toMeta = (d: RawDoc): LifelineDocMeta => ({
-  id: d.id,
-  title: d.title,
-  projectIds: d.project_ids,
-  updatedAt: d.updated_at,
-})
-
-export function listDocs(projectId: string): Promise<Result<LifelineDocMeta[]>> {
-  return attempt(async () => (await call<RawDoc[]>('list_docs', { project_id: projectId })).map(toMeta))
+interface RawFile {
+  id: string
+  name: string
+  on: { id: string; name: string | null }[]
+  versions: RawVersion[]
 }
 
-export function readDoc(docId: string): Promise<Result<LifelineDoc>> {
+const newestOf = (f: RawFile): RawVersion | undefined => f.versions[f.versions.length - 1]
+
+const toMeta = (f: RawFile): LifelineFileMeta => {
+  const newest = newestOf(f)
+  return {
+    id: f.id,
+    name: f.name,
+    mime: newest?.mime ?? null,
+    size: newest?.size ?? null,
+    versions: f.versions.length,
+    at: newest?.at ?? '',
+  }
+}
+
+/** The files on one thing. Lifeline lists them newest first and keeps that order. */
+async function fetchFiles(thingId: string): Promise<RawFile[]> {
+  try {
+    return (await call<{ files: RawFile[] }>('list_files', { on: thingId })).files
+  } catch (err) {
+    needsNewerLifeline(err, 'list_files')
+  }
+}
+
+export function listFiles(thingId: string): Promise<Result<LifelineFileMeta[]>> {
+  return attempt(async () => (await fetchFiles(thingId)).map(toMeta))
+}
+
+interface RawGetFile {
+  file_id: string
+  version: number
+  name: string
+  mime: string | null
+  size: number | null
+  at: string
+  of_versions: number
+  url: string
+  /** Only for a text file of up to 200 KB. */
+  text?: string
+}
+
+export function readFile(fileId: string): Promise<Result<LifelineFile>> {
   return attempt(async () => {
-    const d = await call<RawDoc>('read_doc', { doc_id: docId })
-    return { ...toMeta(d), body: d.body ?? '' }
+    const f = await call<RawGetFile>('get_file', { file_id: fileId }).catch((err) => needsNewerLifeline(err, 'get_file'))
+    return {
+      id: f.file_id,
+      name: f.name,
+      mime: f.mime,
+      size: f.size,
+      versions: f.of_versions,
+      at: f.at,
+      text: f.text ?? null,
+      url: f.url,
+    }
   })
 }
 
-// ---- saving a page --------------------------------------------------------------------
+// ---- saving a page: a Markdown file on its thing ---------------------------------------
 
 interface RawProject {
   id: string
@@ -198,29 +253,32 @@ interface RawProject {
   parent_ids?: string[]
 }
 
+/** What `upload_file` gives back, for a first version or a later one. */
+interface RawUpload {
+  file_id: string
+  version_id: string
+  version?: number
+  name: string
+}
+
+const MARKDOWN = 'text/markdown'
+
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
 
-/**
- * Where a page's doc goes. A doc is filed on a Lifeline project, so the page's thing lends its
- * own: the first project linked to it. A page filed before Quill moved to objects keeps the
- * project it was in until it's moved onto a thing.
- */
-async function homeProject(page: PageMeta): Promise<{ id: string; name: string }> {
-  const projects = await call<RawProject[]>('list_projects')
-  const named = (id: string) => ({ id, name: projects.find((p) => p.id === id)?.name ?? 'Lifeline' })
+/** The file's name in Lifeline: the page's, made safe for a file name. */
+const fileNameFor = (page: PageMeta) => `${page.name.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Quill page'}.md`
 
-  if (page.thingId) {
-    const thing = (await fetchThings()).find((t) => t.id === page.thingId)
-    if (!thing) throw new ToolError("This page's thing is gone from Lifeline's World. Move the page onto another one.")
-    const project = thing.projectIds.find((id) => projects.some((p) => p.id === id))
-    if (!project)
-      throw new ToolError(
-        `“${thing.name}” isn't linked to a Lifeline project, and a doc has to live in one. Link it in Lifeline, then save again.`,
-      )
-    return named(project)
-  }
-  if (page.projectId && projects.some((p) => p.id === page.projectId)) return named(page.projectId)
-  throw new ToolError('Put this page on a World thing first.')
+/**
+ * The thing a page's file goes on. Lifeline files live on a thing itself, so this is all a save
+ * needs — a thing with no Lifeline project behind it saves just as well.
+ */
+async function homeThing(page: PageMeta): Promise<LifelineThing> {
+  const things = await fetchThings()
+  const id = homeOf(page, things)
+  if (!id) throw new ToolError('Put this page on a World thing first.')
+  const thing = things.find((t) => t.id === id)
+  if (!thing) throw new ToolError("This page's thing is gone from Lifeline's World. Move the page onto another one.")
+  return thing
 }
 
 export async function savePage(pageId: string, opts: { overwrite?: boolean } = {}): Promise<SaveResult> {
@@ -229,65 +287,73 @@ export async function savePage(pageId: string, opts: { overwrite?: boolean } = {
     if (!page.thingId && !page.projectId) return { ok: false, error: 'Put this page on a World thing first.' }
     const transcript = (await pages.loadTranscript(pageId)).trim()
     if (!transcript) return { ok: false, error: 'Nothing to save yet: press Read first.' }
-    const project = await homeProject(page)
+    const thing = await homeThing(page)
 
-    // The footer says where the doc came from; the id lets a later tool find the ink again.
+    // The footer says where the file came from; the id lets a later tool find the ink again.
     const body = `${transcript}\n\n---\n*From Quill page "${page.name}" · quill:${page.id}*\n`
-
-    if (page.lifeline) {
-      const existing = await call<RawDoc>('read_doc', { doc_id: page.lifeline.docId }).catch((err) => {
-        if (err instanceof ToolError) return null // archived or gone in Lifeline: make a new one
-        throw err
+    const hash = sha256(body)
+    const name = fileNameFor(page)
+    const link = page.lifeline && isFileLink(page.lifeline) ? page.lifeline : null
+    const remember = (upload: RawUpload, version: number) =>
+      pages.setPageLink(pageId, {
+        fileId: upload.file_id,
+        versionId: upload.version_id,
+        version,
+        thingId: thing.id,
+        bodyHash: hash,
+        savedAt: new Date().toISOString(),
       })
-      if (existing) {
-        if (!opts.overwrite && sha256(existing.body ?? '') !== page.lifeline.bodyHash) {
+
+    // A page that already has a file on this thing gets a later version of it. A new version
+    // stays where the file is, so a page moved to another thing is filed anew there instead.
+    if (link && link.thingId === thing.id) {
+      const file = (await fetchFiles(thing.id)).find((f) => f.id === link.fileId)
+      const newest = file && newestOf(file)
+      if (file && newest) {
+        const mine = newest.id === link.versionId
+        if (mine && link.bodyHash === hash) {
+          return { ok: true, fileId: file.id, version: newest.version, wrote: 'unchanged', thing: thing.name, todos: await addTodos(page, transcript, thing) }
+        }
+        if (!mine && !opts.overwrite) {
           return {
             ok: false,
             conflict: true,
-            error: 'This doc was edited in Lifeline since Quill last saved it. Saving will replace those edits.',
+            error: `“${file.name}” has a version in Lifeline that Quill didn't write (version ${newest.version}, ${new Date(newest.at).toLocaleString()}). Saving keeps yours as the next version; that one stays where it is.`,
           }
         }
-        await call('update_doc', {
-          doc_id: existing.id,
-          title: page.name,
-          body,
-          // The page moved folders: move the doc's home too (unless it's already filed there).
-          ...(existing.project_ids.includes(project.id) ? {} : { project_id: project.id }),
+        const upload = await call<RawUpload>('upload_file', {
+          name,
+          text: body,
+          mime: MARKDOWN,
+          version_of: file.id,
+          note: `From Quill: ${page.name}`,
         })
-        await pages.setPageLink(pageId, { docId: existing.id, bodyHash: sha256(body), savedAt: new Date().toISOString() })
-        return {
-          ok: true,
-          docId: existing.id,
-          created: false,
-          project: project.name,
-          todos: await addTodos(page, transcript, project.id),
-        }
+        const version = upload.version ?? newest.version + 1
+        await remember(upload, version)
+        return { ok: true, fileId: file.id, version, wrote: 'version', thing: thing.name, todos: await addTodos(page, transcript, thing) }
       }
+      // The file is gone from Lifeline (or was removed): file a new one below.
     }
 
-    const created = await call<{ doc_id: string }>('create_doc', { project_id: project.id, title: page.name, body })
-    await pages.setPageLink(pageId, { docId: created.doc_id, bodyHash: sha256(body), savedAt: new Date().toISOString() })
-    return {
-      ok: true,
-      docId: created.doc_id,
-      created: true,
-      project: project.name,
-      todos: await addTodos(page, transcript, project.id),
-    }
+    const upload = await call<RawUpload>('upload_file', { name, text: body, mime: MARKDOWN, on: [thing.id] })
+    const version = upload.version ?? 1
+    await remember(upload, version)
+    return { ok: true, fileId: upload.file_id, version, wrote: 'created', thing: thing.name, todos: await addTodos(page, transcript, thing) }
   } catch (err) {
     const message = (err as Error).message
     return { ok: false, error: err instanceof ToolError ? message : `Couldn't reach Lifeline: ${message}` }
   }
 }
 
-// ---- to-dos: TODO lines become to-dos in the page's project ---------------------------
+// ---- to-dos: TODO lines become to-dos in the thing's project ---------------------------
 
 /**
- * Each TODO on the page becomes a to-do (a project with no sub-projects) under the project the
- * page's doc lives in. One already added from this page, or already there by the same name (even
- * if finished), is left alone, so saving again never repeats one.
+ * Each TODO on the page becomes a to-do (a project with no sub-projects) under the first Lifeline
+ * project the page's thing is linked to. One already added from this page, or already there by the
+ * same name (even if finished), is left alone, so saving again never repeats one. A thing with no
+ * project has nowhere to put them: the file is still saved, and the save says so.
  */
-async function addTodos(page: PageMeta, transcript: string, projectId: string): Promise<TodoResult> {
+async function addTodos(page: PageMeta, transcript: string, thing: LifelineThing): Promise<TodoResult> {
   const done = new Set((page.todos ?? []).map(todoKey))
   const wanted = findTodos(transcript).filter((t) => !done.has(todoKey(t)))
   if (wanted.length === 0) return { added: [] }
@@ -296,6 +362,13 @@ async function addTodos(page: PageMeta, transcript: string, projectId: string): 
   const known: string[] = []
   try {
     const projects = await call<RawProject[]>('list_projects')
+    const projectId = thing.projectIds.find((id) => projects.some((p) => p.id === id))
+    if (!projectId) {
+      return {
+        added,
+        error: `“${thing.name}” isn't linked to a Lifeline project, so its to-dos have nowhere to go. Link it in Lifeline to collect them.`,
+      }
+    }
     const inProject = new Set(projects.filter((p) => p.parent_ids?.includes(projectId)).map((p) => todoKey(p.name)))
     for (const name of wanted) {
       if (!inProject.has(todoKey(name))) {

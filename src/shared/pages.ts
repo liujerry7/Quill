@@ -3,13 +3,28 @@ import type { CheckResult } from './read'
 // A Quill page: one tldraw canvas of ink plus Claude's (hand-corrected) transcription.
 // Its metadata lives in the page index; its ink and transcript live in their own files.
 
-/** Where a page's transcript was last saved in Lifeline. */
+/** Where a page's transcript is kept in Lifeline: a Markdown file on the thing the page sits on. */
 export interface LifelineLink {
-  docId: string
-  /** SHA-256 of the body Quill last wrote, to notice edits made in Lifeline since. */
+  /** The file (Lifeline names a file by its first version's id). */
+  fileId: string
+  /** The version Quill wrote, so a version added anywhere else shows up as a clash. */
+  versionId: string
+  version: number
+  /** The thing the file is filed on. A file stays put, so a page moved elsewhere gets a new one. */
+  thingId: string
+  /** SHA-256 of the text Quill last wrote, so saving an unchanged page adds no version. */
   bodyHash: string
   savedAt: string
 }
+
+/** A page last saved before Lifeline kept files on things: its transcript went to a doc. */
+export interface LifelineDocLink {
+  docId: string
+  bodyHash: string
+  savedAt: string
+}
+
+export const isFileLink = (link: LifelineLink | LifelineDocLink): link is LifelineLink => 'fileId' in link
 
 /** The page's background: blank, ruled lines, or graph paper. */
 export type Paper = 'plain' | 'lined' | 'graph'
@@ -25,7 +40,7 @@ export interface PageMeta {
    * onto a thing. See `homeOf` in shared/lifeline.
    */
   projectId?: string | null
-  lifeline: LifelineLink | null
+  lifeline: LifelineLink | LifelineDocLink | null
   createdAt: string
   updatedAt: string
   /** Missing = plain. */

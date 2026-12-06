@@ -83,32 +83,38 @@ from Quill leaves the file alone.
 ## Lifeline
 
 Quill is an MCP client of Lifeline's own `/mcp` endpoint. It needs Lifeline's `list_things` tool
-(the World's things, with their kind, where each sits, and the projects it is linked to); an older
-Lifeline says so in the sidebar instead of showing folders. Put
-`LIFELINE_URL` and `LIFELINE_TOKEN` in Quill's `.env` (Settings ▸ AI access in Lifeline gives both;
-the token needs read-and-write). Then:
+(the World's things, with their kind, icon, where each sits and the projects it is linked to) and
+its file tools, `upload_file` / `list_files` / `get_file` (Lifeline migrations 194 and 195); an
+older Lifeline says which one is missing rather than showing folders or saving. Put `LIFELINE_URL`
+and `LIFELINE_TOKEN` in Quill's `.env` (Settings ▸ AI access in Lifeline gives both; the token
+needs read-and-write). Then:
 
 - **The sidebar is Lifeline's World.** Lifeline is organised around objects and verbs, and its
   World page lists its **things** — noun entities, one per particular object (Home, a course, a
-  piece of software), each sitting inside another. Those are Quill's folders, nested the same way.
-  Each opens (tap the row) to the Quill pages filed on it and the things inside it, with a **+**
-  on the right for a new page there. Search finds any thing. Quill only reads the World; it never
-  renames, moves or deletes anything in it. The list is cached, so it still shows offline.
-  Pages filed before this — when folders were Lifeline projects — show on whichever thing owns
-  that project; if none does, they sit in **Unfiled**, the page bar says "Not on a thing yet",
-  and saving still updates their old doc until you move them onto one (**File ▸ Move to a
-  thing…**).
+  piece of software), each sitting inside others. Those are Quill's folders, nested the same way,
+  each with its Lifeline icon before its name. A thing that sits in several places has a row in
+  each. A row opens (tap it) to the Quill pages filed on that thing and the things inside it, with
+  a **+** on the right for a new page there. Search finds any thing. Quill only reads the World; it
+  never renames, moves or deletes anything in it. The list is cached, so it still shows offline.
+  Pages filed before this — when folders were Lifeline projects — show on whichever thing owns that
+  project; if none does, they sit in **Unfiled** and the page bar says "Not on a thing yet" until
+  you move them onto one (**File ▸ Move to a thing…**).
 - **Context:** on launch Quill opens the thing the clock running in Lifeline is on, through that
   clock's project.
-- **File ▸ Save to Lifeline** makes a doc from the page's transcript, and later saves update that
-  same doc. A Lifeline doc lives in a *project*, so the page's thing lends its own: the doc is
-  filed in the first project linked to that thing (`set_project_words things` in Lifeline links
-  them). A thing with no project can't take a doc yet, and Quill says so. Ink colour carries meaning when Claude reads a page: black is notes and practice problems,
+- **File ▸ Save to Lifeline** keeps the page's transcript as a Markdown file **on the thing
+  itself** — Lifeline is a file system per thing, so nothing has to be filed in a project. The
+  first save makes the file; each later one keeps a new version of it (version 2, 3, …), and saving
+  a page nothing has changed on adds none. Moving the page to another thing files a fresh file
+  there, because a Lifeline file stays where it is. If a version Quill didn't write turns up,
+  Quill says so and saving adds yours on top: nothing in Lifeline is replaced.
+- **Ink colour carries meaning** when Claude reads a page: black is notes and practice problems,
   **green** is to-dos, and **red** is your own questions, ideas, guesses and thoughts (written as
-  quotes labelled Question, Idea, Guess or Thought). Green ink, or anything labelled **TODO** (`TODO: email the TA`, or a
-  `TODO` heading over a list) also becomes a to-do in that project. A to-do already added from
-  the page, or already in the project under the same name, isn't added again. If the doc was edited in Lifeline since, Quill asks
-  before replacing it. (Lifeline has no uploads, so the ink stays local.)
+  quotes labelled Question, Idea, Guess or Thought). Green ink, or anything labelled **TODO**
+  (`TODO: email the TA`, or a `TODO` heading over a list), also becomes a to-do under the first
+  Lifeline project the page's thing is linked to (`set_project_words things` in Lifeline links
+  them). A to-do already added from the page, or already there under the same name, isn't added
+  again; a thing with no project keeps the file all the same, and the save says its to-dos had
+  nowhere to go. Only the transcript goes up — the ink itself stays on your machine.
 
 ## Testing
 

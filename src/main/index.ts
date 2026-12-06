@@ -79,8 +79,8 @@ function registerHandlers() {
   ipcMain.handle('lifeline:isConfigured', () => lifeline.isConfigured())
   ipcMain.handle('lifeline:listThings', () => lifeline.listThings())
   ipcMain.handle('lifeline:currentThingId', () => lifeline.currentThingId())
-  ipcMain.handle('lifeline:listDocs', (_e, projectId: string) => lifeline.listDocs(projectId))
-  ipcMain.handle('lifeline:readDoc', (_e, docId: string) => lifeline.readDoc(docId))
+  ipcMain.handle('lifeline:listFiles', (_e, thingId: string) => lifeline.listFiles(thingId))
+  ipcMain.handle('lifeline:readFile', (_e, fileId: string) => lifeline.readFile(fileId))
   ipcMain.handle('lifeline:savePage', (_e, pageId: string, opts?: { overwrite?: boolean }) =>
     lifeline.savePage(pageId, opts),
   )

@@ -381,6 +381,13 @@ button {
   white-space: nowrap;
 }
 
+/* The emoji Lifeline gives a thing, in its sidebar row and in search. */
+.thing-icon {
+  margin-right: 6px;
+  font-size: 13px;
+  line-height: 1;
+}
+
 .folder-name .unfiled {
   color: #6b7280;
   font-style: italic;

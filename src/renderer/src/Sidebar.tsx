@@ -149,7 +149,12 @@ export function Sidebar(props: Props) {
     row({
       key: node.key,
       depth: node.depth,
-      label: node.thing.name,
+      label: (
+        <>
+          {node.thing.icon && <span className="thing-icon" aria-hidden>{node.thing.icon}</span>}
+          {node.thing.name}
+        </>
+      ),
       // What it is, and where it sits, are Lifeline's; the row shows its name and says the rest.
       title: node.thing.kind ? `${node.thing.name} — ${node.thing.kind}` : node.thing.name,
       thingId: node.thing.id,

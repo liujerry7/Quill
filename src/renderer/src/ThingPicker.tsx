@@ -55,7 +55,10 @@ export function ThingPicker({ things, placeholder, onPick, onCancel, autoFocus }
                   setQuery('')
                 }}
               >
-                <span>{t.name}</span>
+                <span>
+                  {t.icon && <span className="thing-icon" aria-hidden>{t.icon}</span>}
+                  {t.name}
+                </span>
                 {t.kind && <span className="status">{t.kind}</span>}
               </button>
             </li>
