@@ -60,11 +60,21 @@ Claude walks you through it step by step there and leaves a blue note by the ?. 
 keeps its own check (checking the same area again replaces it, and **×** on a check removes it
 and its marks). Claude never reads the marks
 as your writing, and the transcript itself, and what's saved to Lifeline, stay as you wrote them.
-Checks are kept with the page (`pages/<id>.check.json`). The page scrolls with the bar down the
-canvas's right edge (drag it, or tap the track for a screen at a time), where the sidebar's and
-the transcript's bars are; they all look the same. New pages come from the
-**+** on any thing's row or **File ▸ New page**; **✎** renames a page and **×** deletes it (into
-Quill's trash folder). The **«** at the top of the sidebar hides it to a rail.
+Checks are kept with the page (`pages/<id>.check.json`).
+
+**Snip a problem** (the [?] button in the toolbar, or **Ctrl+Alt+Q** from any app) solves a problem
+straight from your textbook on screen: a PDF, a web page, an e-book. From the toolbar Quill
+minimizes so the textbook shows; drag a box over the problem (Esc cancels). A small window opens
+beside it, on top, with Claude's worked solution as it's written (the method, the steps and why,
+the answer boxed, and how it was checked). **Add to notes** puts the problem and the solution, as
+pictures, at the bottom of the page open in Quill and brings Quill back; **Copy** copies the
+solution as Markdown with LaTeX. The screenshot goes to Claude only after you've drawn the box,
+and only that box.
+
+The page scrolls with the bar down the canvas's right edge (drag it, or tap the track for a screen
+at a time), where the sidebar's and the transcript's bars are; they all look the same. New pages
+come from the **+** on any thing's row or **File ▸ New page**; **✎** renames a page and **×**
+deletes it (into Quill's trash folder). The **«** at the top of the sidebar hides it to a rail.
 
 Markdown files can sit in a folder beside pages (drop `.md` files onto the window). They're labelled **MD** and open read-only in the content window, read fresh from disk
 each time. Quill only remembers where they are (`%APPDATA%\quill\markdown.json`); removing one

@@ -71,8 +71,27 @@ const ICON = (
   </div>
 )
 
+export const SNIP_TOOL = 'snip-problem'
+
+const SNIP_ICON = (
+  <div className="tlui-icon quill-tool-icon" aria-hidden>
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+      <path d="M9.5 10a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4v.3M12 16.6v.1" />
+    </svg>
+  </div>
+)
+
 export const CHECK_TOOL_OVERRIDES: TLUiOverrides = {
   tools(editor, tools) {
+    tools[SNIP_TOOL] = {
+      id: SNIP_TOOL,
+      label: 'tool.snip-problem',
+      icon: SNIP_ICON,
+      onSelect: () => {
+        window.quill.snip.start()
+      },
+    }
     tools[CHECK_TOOL] = {
       id: CHECK_TOOL,
       label: 'tool.check-work',
@@ -82,5 +101,10 @@ export const CHECK_TOOL_OVERRIDES: TLUiOverrides = {
     }
     return tools
   },
-  translations: { en: { 'tool.check-work': 'Check work: box a problem and your answer' } },
+  translations: {
+    en: {
+      'tool.check-work': 'Check work: box a problem and your answer',
+      'tool.snip-problem': 'Snip a problem from your screen (Ctrl+Alt+Q from any app)',
+    },
+  },
 }

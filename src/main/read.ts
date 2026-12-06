@@ -248,3 +248,72 @@ export async function checkWork(pngBase64: string, transcript: string, size: Ima
     return { ok: false, error: `Couldn't reach Anthropic: ${(err as Error).message}` }
   }
 }
+
+// ---- solving a snipped textbook problem ------------------------------------------------
+
+const SOLVE_SYSTEM = `You solve a textbook problem from a screenshot, the way a good tutor writes up a model solution for a student to learn from.
+
+Problems run up to university calculus and differential equations from standard textbooks. Work it out carefully, then verify your answer (differentiate an antiderivative, substitute a solution back into the equation and its initial conditions, check a limit numerically) before writing it up.
+
+Write the solution in Markdown:
+- Start with one line naming the kind of problem and the method.
+- Then the working, step by step: say briefly why each step is the next one, and name a rule or formula as you use it.
+- End with the final answer in a box, as its own display: $$\boxed{...}$$
+- Then one short line on how you checked it.
+
+Rules:
+- Math in LaTeX: $...$ inline, and $$...$$ for a displayed equation with each $$ on a line of its own.
+- If the screenshot has several problems or parts, solve each under its own heading ("## (a)", "## Problem 12"…).
+- If it relies on something not in the screenshot (a figure, an earlier part, a table), say what you assumed.
+- Keep it as short as a clear solution allows: no restating the whole problem, no padding.`
+
+/**
+ * Claude solves the problem in a screenshot, handing over the solution as it's written
+ * (`onText` gets the text so far). Thinking comes first, so text starts after a pause.
+ */
+export async function solveProblem(pngBase64: string, onText: (soFar: string) => void): Promise<ReadResult> {
+  const anthropic = getClient()
+  if (!anthropic) {
+    return { ok: false, error: 'No ANTHROPIC_API_KEY yet. Use "Open .env" in Quill to add it, then restart.' }
+  }
+  try {
+    let soFar = ''
+    const stream = anthropic.beta.messages.stream({
+      model: MODEL,
+      max_tokens: 64000,
+      thinking: { type: 'adaptive', display: 'omitted' },
+      output_config: { effort: 'xhigh' },
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system: SOLVE_SYSTEM,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: pngBase64 } },
+            { type: 'text', text: 'Solve this problem.' },
+          ],
+        },
+      ],
+    })
+    stream.on('text', (delta) => {
+      soFar += delta
+      onText(soFar)
+    })
+    const response = await stream.finalMessage()
+    if (response.stop_reason === 'refusal') return { ok: false, error: 'Claude declined to solve this.' }
+    const markdown = response.content
+      .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+      .join('')
+      .trim()
+    if (response.stop_reason === 'max_tokens') {
+      return { ok: true, markdown: `${markdown}\n\n*[cut off: try snipping one problem at a time]*` }
+    }
+    return { ok: true, markdown }
+  } catch (err) {
+    if (err instanceof Anthropic.AuthenticationError) return { ok: false, error: 'Anthropic rejected the API key in .env.' }
+    if (err instanceof Anthropic.RateLimitError) return { ok: false, error: 'Rate limited by Anthropic. Wait a moment and try again.' }
+    if (err instanceof Anthropic.APIError) return { ok: false, error: `Anthropic API error ${err.status ?? ''}: ${err.message}` }
+    return { ok: false, error: `Couldn't reach Anthropic: ${(err as Error).message}` }
+  }
+}

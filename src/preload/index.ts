@@ -4,6 +4,7 @@ import type { FilesApi } from '../shared/files'
 import type { LifelineApi } from '../shared/lifeline'
 import type { PagesApi } from '../shared/pages'
 import type { ReadApi } from '../shared/read'
+import type { SnipApi } from '../shared/snip'
 
 const pages: PagesApi = {
   list: () => ipcRenderer.invoke('pages:list'),
@@ -75,4 +76,23 @@ const files: FilesApi = {
   pathForFile: (file) => webUtils.getPathForFile(file),
 }
 
-contextBridge.exposeInMainWorld('quill', { app: appApi, pages, ink, lifeline, files, onFlushRequest })
+const snip: SnipApi = {
+  start: () => ipcRenderer.invoke('snip:start'),
+  onInsert: (handler) => {
+    const listener = async (_e: Electron.IpcRendererEvent, requestId: string, images: Parameters<typeof handler>[0]) => {
+      let result: Awaited<ReturnType<typeof handler>>
+      try {
+        result = await handler(images)
+      } catch (err) {
+        result = { ok: false, error: (err as Error).message }
+      }
+      ipcRenderer.send('notes:inserted', requestId, result)
+    }
+    ipcRenderer.on('notes:insert', listener)
+    return () => {
+      ipcRenderer.removeListener('notes:insert', listener)
+    }
+  },
+}
+
+contextBridge.exposeInMainWorld('quill', { app: appApi, pages, ink, lifeline, files, onFlushRequest, snip })

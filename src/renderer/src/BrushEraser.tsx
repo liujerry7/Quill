@@ -17,7 +17,7 @@ import {
   Vec,
   type VecModel,
 } from 'tldraw'
-import { CHECK_TOOL } from './CheckTool'
+import { CHECK_TOOL, SNIP_TOOL } from './CheckTool'
 
 // A brush eraser: it rubs out only the ink under it, cutting a stroke in two where it passes
 // through the middle. tldraw's own eraser (still there) deletes whole strokes.
@@ -197,7 +197,7 @@ export const BRUSH_ERASER_OVERRIDES: TLUiOverrides = {
   translations: { en: { 'tool.brush-eraser': 'Brush eraser' } },
 }
 
-/** tldraw's toolbar with Quill's tools first: Check work, then the brush eraser. */
+/** tldraw's toolbar with Quill's tools first: Check work, Snip a problem, the brush eraser. */
 export function QuillToolbar() {
   const tools = useTools()
   const checking = useIsToolSelected(tools[CHECK_TOOL])
@@ -205,6 +205,7 @@ export function QuillToolbar() {
   return (
     <DefaultToolbar>
       <TldrawUiMenuItem {...tools[CHECK_TOOL]} isSelected={checking} />
+      <TldrawUiMenuItem {...tools[SNIP_TOOL]} isSelected={false} />
       <TldrawUiMenuItem {...tools[BRUSH_ERASER]} isSelected={erasing} />
       <DefaultToolbarContent />
     </DefaultToolbar>

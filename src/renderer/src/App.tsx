@@ -199,6 +199,12 @@ export function App() {
     }
   }
 
+  const hasPage = !reading && pages.some((p) => p.id === currentId)
+  useEffect(() => {
+    if (hasPage) return
+    return window.quill.snip.onInsert(async () => ({ ok: false, error: 'Open a page in Quill first, then add it again.' }))
+  }, [hasPage])
+
   if (!ready) return <div className="loading">Opening Quill…</div>
 
   const page = pages.find((p) => p.id === currentId) ?? null

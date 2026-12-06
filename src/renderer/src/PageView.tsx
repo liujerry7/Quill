@@ -6,6 +6,7 @@ import { PageCanvas } from './PageCanvas'
 import { PageHeader } from './PageHeader'
 import { useStoredState } from './storedFlag'
 import { setCheckHandler } from './CheckTool'
+import { insertNotes } from './insertNotes'
 import { TranscriptPanel } from './TranscriptPanel'
 import { useCheckWork } from './useCheckWork'
 import { usePageTranscript } from './usePageTranscript'
@@ -60,6 +61,15 @@ export function PageView({ page, configured, things, onMove, onSaved, onChange, 
     })
     return () => setCheckHandler(null)
   }, [checkArea, setTranscript])
+
+  // "Add to notes" in a solution window: the problem and solution go at the bottom of this page.
+  useEffect(() => {
+    if (!editor) return
+    return window.quill.snip.onInsert(async (images) => {
+      insertNotes(editor, images)
+      return { ok: true }
+    })
+  }, [editor])
   const paper = page.paper ?? 'plain'
 
   const choosePaper = async (p: Paper) => {

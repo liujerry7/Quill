@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, shell } from 'electron'
 import path from 'node:path'
 import icon from '../../resources/icon.png?asset'
 import * as files from './files'
 import * as lifeline from './lifeline'
 import * as pages from './pageStore'
 import { checkWork, readInk } from './read'
+import { registerSnipHandlers, startSnip } from './snip'
+import type { NoteImage } from '../shared/snip'
 import type { CheckReply, CheckResult, PageRegion } from '../shared/read'
 import { ensureEnvFile, loadEnv, setupStatus } from './setup'
 import { checkForUpdates, installUpdate, updateReady } from './updates'
@@ -101,7 +103,7 @@ function registerHandlers() {
   ipcMain.handle('app:updateReady', () => updateReady())
   ipcMain.handle('app:installUpdate', async () => {
     // The installer may close Quill itself, so write pending saves first rather than on close.
-    await Promise.all(BrowserWindow.getAllWindows().map(flush))
+    if (quillWindow) await flush(quillWindow)
     installUpdate()
   })
 }
@@ -160,18 +162,55 @@ function createWindow() {
   return win
 }
 
+/** Quill's own window (the snip windows are others). */
+let quillWindow: BrowserWindow | null = null
+
+/** Snipping from any app: Ctrl+Alt+Q. */
+const SNIP_SHORTCUT = 'CommandOrControl+Alt+Q'
+
+/** Hands pictures to Quill's window for the open page, and waits for it to say how that went. */
+function insertIntoPage(images: NoteImage[]): Promise<{ ok: true } | { ok: false; error: string }> {
+  const win = quillWindow
+  if (!win || win.isDestroyed()) return Promise.resolve({ ok: false, error: 'Quill\'s window is closed.' })
+  const requestId = Math.random().toString(36).slice(2)
+  return new Promise((resolve) => {
+    const onReply = (e: Electron.IpcMainEvent, id: string, result: { ok: true } | { ok: false; error: string }) => {
+      if (e.sender !== win.webContents || id !== requestId) return
+      ipcMain.removeListener('notes:inserted', onReply)
+      clearTimeout(timer)
+      resolve(result)
+    }
+    const timer = setTimeout(() => {
+      ipcMain.removeListener('notes:inserted', onReply)
+      resolve({ ok: false, error: 'Quill didn\'t answer. Is a page open?' })
+    }, 15000)
+    ipcMain.on('notes:inserted', onReply)
+    win.webContents.send('notes:insert', requestId, images)
+  })
+}
+
 function start() {
   // Groups Quill's windows under its own taskbar icon on Windows.
   app.setAppUserModelId('app.quill')
 
   app.whenReady().then(() => {
     registerHandlers()
+    registerSnipHandlers(() => quillWindow, insertIntoPage)
     const win = createWindow()
+    quillWindow = win
+    // Closing Quill closes its solution windows too.
+    win.on('closed', () => {
+      quillWindow = null
+      for (const other of BrowserWindow.getAllWindows()) if (!other.isDestroyed()) other.destroy()
+    })
+    globalShortcut.register(SNIP_SHORTCUT, () => startSnip(quillWindow, false))
     checkForUpdates(win)
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
     })
   })
+
+  app.on('will-quit', () => globalShortcut.unregisterAll())
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()

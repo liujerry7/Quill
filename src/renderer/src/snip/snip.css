@@ -1,0 +1,118 @@
+:root {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  color: #111827;
+  background: #ffffff;
+}
+body {
+  margin: 0;
+}
+
+/* ---- the selection overlay (a transparent window over a whole display) ---- */
+:root.selecting,
+:root.selecting body {
+  background: transparent;
+}
+.overlay {
+  position: fixed;
+  inset: 0;
+  cursor: crosshair;
+  background: rgba(15, 23, 42, 0.3);
+  touch-action: none;
+  user-select: none;
+}
+.overlay.dragging {
+  background: transparent;
+}
+.overlay .selection {
+  position: absolute;
+  border: 2px solid #4f46e5;
+  box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.3);
+}
+.overlay .hint {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #111827;
+  color: #fff;
+  font-size: 14px;
+}
+
+/* ---- the solution window ---- */
+.answer {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  box-sizing: border-box;
+}
+.answer .problem {
+  display: block;
+  max-width: calc(100% - 24px);
+  max-height: 180px;
+  object-fit: contain;
+  margin: 12px auto 0;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+}
+.answer .solution {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 16px 12px;
+  line-height: 1.55;
+}
+.answer footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid #e5e7eb;
+  font-size: 12px;
+}
+.answer footer .spacer {
+  flex: 1;
+}
+.answer button {
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  background: #fff;
+  cursor: pointer;
+}
+.answer button.primary {
+  background: #4f46e5;
+  border-color: #4f46e5;
+  color: #fff;
+  font-weight: 600;
+}
+.answer button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.muted {
+  color: #6b7280;
+}
+.error {
+  color: #b91c1c;
+}
+
+/* ---- the hidden renderer (its picture goes into the page) ---- */
+.render {
+  width: 640px;
+  box-sizing: border-box;
+  padding: 14px 18px 18px;
+  background: #ffffff;
+  line-height: 1.55;
+  border-left: 3px solid #4f46e5;
+}
+.render-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4f46e5;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
