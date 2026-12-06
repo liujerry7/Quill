@@ -1,34 +1,30 @@
 import { useMemo, useState } from 'react'
-import type { LifelineProject } from '../../shared/lifeline'
+import type { LifelineThing } from '../../shared/lifeline'
 
 interface Props {
-  projects: LifelineProject[]
+  things: LifelineThing[]
   placeholder: string
-  onPick(project: LifelineProject): void
+  onPick(thing: LifelineThing): void
   /** Called on Escape or when the field is emptied and blurred, if the picker should close. */
   onCancel?(): void
   autoFocus?: boolean
 }
 
-const STATUS_ORDER = { in_progress: 0, next: 1, backlog: 2, finished: 3 } as const
-const STATUS_LABEL = { in_progress: '', next: 'next', backlog: 'backlog', finished: 'finished' } as const
-
-/** Search every Lifeline project by name (any status). */
-export function ProjectPicker({ projects, placeholder, onPick, onCancel, autoFocus }: Props) {
+/** Search the World's things by name; each match shows what it is. */
+export function ThingPicker({ things, placeholder, onPick, onCancel, autoFocus }: Props) {
   const [query, setQuery] = useState('')
   const matches = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return []
-    return projects
-      .filter((p) => p.name.toLowerCase().includes(q))
+    return things
+      .filter((t) => t.name.toLowerCase().includes(q))
       .sort(
         (a, b) =>
           Number(!a.name.toLowerCase().startsWith(q)) - Number(!b.name.toLowerCase().startsWith(q)) ||
-          STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
           a.name.localeCompare(b.name),
       )
       .slice(0, 12)
-  }, [projects, query])
+  }, [things, query])
 
   return (
     <div className="picker">
@@ -51,16 +47,16 @@ export function ProjectPicker({ projects, placeholder, onPick, onCancel, autoFoc
       />
       {matches.length > 0 && (
         <ul className="picker-results">
-          {matches.map((p) => (
-            <li key={p.id}>
+          {matches.map((t) => (
+            <li key={t.id}>
               <button
                 onClick={() => {
-                  onPick(p)
+                  onPick(t)
                   setQuery('')
                 }}
               >
-                <span>{p.name}</span>
-                {STATUS_LABEL[p.status] && <span className="status">{STATUS_LABEL[p.status]}</span>}
+                <span>{t.name}</span>
+                {t.kind && <span className="status">{t.kind}</span>}
               </button>
             </li>
           ))}

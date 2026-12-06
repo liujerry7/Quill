@@ -14,7 +14,11 @@ const storeFile = () => path.join(app.getPath('userData'), 'markdown.json')
 
 async function readStore(): Promise<MarkdownFile[]> {
   try {
-    return (JSON.parse(await fs.readFile(storeFile(), 'utf8')) as { files: MarkdownFile[] }).files
+    const { files } = JSON.parse(await fs.readFile(storeFile(), 'utf8')) as { files: MarkdownFile[] }
+    // A file added when folders were Lifeline projects keeps its `projectId`, which `homeOf`
+    // reads as its folder until it's moved onto a World thing.
+    for (const file of files) file.thingId ??= null
+    return files
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
     throw err
@@ -40,19 +44,19 @@ function editStore<T>(fn: (files: MarkdownFile[]) => T): Promise<T> {
 export const listFiles = () => readStore()
 
 /** Adds a file to a folder (once: adding the same file to the same folder returns the existing entry). */
-export async function addFile(file: string, projectId: string | null): Promise<MarkdownFile> {
+export async function addFile(file: string, thingId: string | null): Promise<MarkdownFile> {
   const full = path.resolve(file)
   if (!MARKDOWN.test(full)) throw new Error(`${path.basename(full)} isn't a Markdown file.`)
   const stat = await fs.stat(full)
   if (!stat.isFile()) throw new Error(`${path.basename(full)} isn't a file.`)
   return editStore((files) => {
-    const existing = files.find((f) => f.projectId === projectId && f.path.toLowerCase() === full.toLowerCase())
+    const existing = files.find((f) => f.thingId === thingId && f.path.toLowerCase() === full.toLowerCase())
     if (existing) return existing
     const entry: MarkdownFile = {
       id: randomUUID(),
       name: path.basename(full),
       path: full,
-      projectId,
+      thingId,
       addedAt: new Date().toISOString(),
     }
     files.push(entry)
@@ -60,7 +64,7 @@ export async function addFile(file: string, projectId: string | null): Promise<M
   })
 }
 
-export async function pickFile(sender: WebContents, projectId: string | null): Promise<MarkdownFile | null> {
+export async function pickFile(sender: WebContents, thingId: string | null): Promise<MarkdownFile | null> {
   const win = BrowserWindow.fromWebContents(sender)
   const options: Electron.OpenDialogOptions = {
     title: 'Add a Markdown file',
@@ -73,7 +77,7 @@ export async function pickFile(sender: WebContents, projectId: string | null): P
   const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options)
   const file = picked.filePaths[0]
   if (picked.canceled || !file) return null
-  return addFile(file, projectId)
+  return addFile(file, thingId)
 }
 
 export function removeFile(id: string): Promise<void> {

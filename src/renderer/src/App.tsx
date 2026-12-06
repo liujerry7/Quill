@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { MarkdownFile } from '../../shared/files'
-import type { FilterList, ProjectList } from '../../shared/lifeline'
+import { homeOf, type ThingList } from '../../shared/lifeline'
 import type { PageMeta } from '../../shared/pages'
 import { Banners } from './Banners'
 import { DocView, type Reading } from './DocView'
@@ -37,21 +37,21 @@ const launch: Promise<Launch> = (async () => {
   ])
   const lastPage = pages.find((p) => p.id === last) ?? pages.at(-1) ?? null
 
-  // Open on whatever Lifeline says you're working on: the running clock's project.
+  // Open on whatever Lifeline says you're working on: the thing the running clock is on.
   if (configured) {
     const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), CONTEXT_WAIT_MS))
-    const current = await Promise.race([lifeline.currentProjectId(), timeout])
+    const current = await Promise.race([lifeline.currentThingId(), timeout])
     if (current?.ok && current.value) {
       const folderId = current.value
-      const inFolder = pages.filter((p) => p.projectId === folderId)
+      const onThing = pages.filter((p) => p.thingId === folderId)
       const page =
-        lastPage?.projectId === folderId
+        lastPage?.thingId === folderId
           ? lastPage
-          : ([...inFolder].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null)
+          : ([...onThing].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null)
       return { pages, configured, folderId, pageId: page?.id ?? null }
     }
   }
-  return { pages, configured, folderId: lastPage?.projectId ?? null, pageId: lastPage?.id ?? null }
+  return { pages, configured, folderId: lastPage?.thingId ?? null, pageId: lastPage?.id ?? null }
 })()
 
 export function App() {
@@ -60,13 +60,13 @@ export function App() {
   const [pages, setPages] = useState<PageMeta[]>([])
   const [folderId, setFolderId] = useState<string | null>(null)
   const [currentId, setCurrentId] = useState<string | null>(null)
-  const [projects, setProjects] = useState<ProjectList | null>(null)
-  const [projectsError, setProjectsError] = useState<string | null>(null)
-  const [filters, setFilters] = useState<FilterList | null>(null)
+  const [things, setThings] = useState<ThingList | null>(null)
+  const [thingsError, setThingsError] = useState<string | null>(null)
   const [reading, setReading] = useState<Reading | null>(null)
   const [markdownFiles, setMarkdownFiles] = useState<MarkdownFile[]>([])
   const [fileError, setFileError] = useState<string | null>(null)
   const [sidebar, setSidebar] = useStoredState<'open' | 'closed'>('quill.sidebar', 'open')
+  const thingList = things?.things ?? []
 
   useEffect(() => {
     filesApi.list().then(setMarkdownFiles)
@@ -87,22 +87,18 @@ export function App() {
     }
   }, [])
 
-  // Lifeline's projects are the folders. A stale (cached) list still works offline.
+  // The things in Lifeline's World are the folders. A stale (cached) list still works offline.
   useEffect(() => {
     if (!configured) return
     let cancelled = false
-    lifeline.listProjects().then((result) => {
+    lifeline.listThings().then((result) => {
       if (cancelled) return
       if (result.ok) {
-        setProjects(result.value)
-        setProjectsError(null)
+        setThings(result.value)
+        setThingsError(null)
       } else {
-        setProjectsError(result.error)
+        setThingsError(result.error)
       }
-    })
-    // The user's filters arrange those projects; without them the sidebar shows the project tree.
-    lifeline.listFilters().then((result) => {
-      if (!cancelled && result.ok) setFilters(result.value)
     })
     return () => {
       cancelled = true
@@ -113,23 +109,23 @@ export function App() {
     if (currentId) pagesApi.setLastOpened(currentId)
   }, [currentId])
 
-  // The current project follows the open page; picking one from search just opens it in the list.
+  // The current folder follows the open page; picking a thing from search just opens it in the list.
   const selectPage = useCallback(
     (id: string) => {
       setCurrentId(id)
       setReading(null)
       const page = pages.find((p) => p.id === id)
-      if (page) setFolderId(page.projectId)
+      if (page) setFolderId(homeOf(page, thingList))
     },
-    [pages],
+    [pages, thingList],
   )
 
-  const createPage = useCallback(async (projectId: string | null) => {
-    let page = await pagesApi.create(projectId)
+  const createPage = useCallback(async (thingId: string | null) => {
+    let page = await pagesApi.create(thingId)
     const paper = lastPaper()
     if (paper !== 'plain') page = await pagesApi.setPaper(page.id, paper)
     setPages((prev) => [...prev, page])
-    setFolderId(projectId)
+    setFolderId(thingId)
     setCurrentId(page.id)
     setReading(null)
   }, [])
@@ -144,9 +140,9 @@ export function App() {
   )
 
   const movePage = useCallback(
-    async (id: string, projectId: string | null) => {
-      replacePage(await pagesApi.setProject(id, projectId))
-      if (id === currentId) setFolderId(projectId) // follow the page to its new folder
+    async (id: string, thingId: string | null) => {
+      replacePage(await pagesApi.setThing(id, thingId))
+      if (id === currentId) setFolderId(thingId) // follow the page to its new folder
     },
     [replacePage, currentId],
   )
@@ -157,11 +153,11 @@ export function App() {
       const remaining = pages.filter((p) => p.id !== id)
       setPages(remaining)
       if (id === currentId) {
-        const next = remaining.filter((p) => p.projectId === folderId).at(-1)
+        const next = remaining.filter((p) => homeOf(p, thingList) === folderId).at(-1)
         setCurrentId(next?.id ?? null)
       }
     },
-    [pages, currentId, folderId],
+    [pages, currentId, folderId, thingList],
   )
 
   // After a save the page carries its doc link.
@@ -207,7 +203,7 @@ export function App() {
 
   const page = pages.find((p) => p.id === currentId) ?? null
   const folderName =
-    folderId === null ? 'Unfiled' : (projects?.projects.find((p) => p.id === folderId)?.name ?? 'this project')
+    folderId === null ? 'Unfiled' : (thingList.find((t) => t.id === folderId)?.name ?? 'this folder')
 
   return (
     <div className="app" onDragOver={allowFileDrop} onDropCapture={dropMarkdown}>
@@ -222,9 +218,8 @@ export function App() {
         <Sidebar
           onHide={() => setSidebar('closed')}
           configured={configured}
-          projects={projects}
-          projectsError={projectsError}
-          filters={filters}
+          things={things}
+          thingsError={thingsError}
           pages={pages}
           markdownFiles={markdownFiles}
           folderId={folderId}
@@ -249,11 +244,11 @@ export function App() {
           key={page.id}
           page={page}
           configured={configured}
-          projects={projects?.projects ?? []}
-          onMove={(projectId) => movePage(page.id, projectId)}
+          things={thingList}
+          onMove={(thingId) => movePage(page.id, thingId)}
           onSaved={afterSave}
           onChange={replacePage}
-          onNewPage={() => createPage(page.projectId)}
+          onNewPage={() => createPage(page.thingId)}
         />
       ) : (
         <div className="empty">

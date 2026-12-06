@@ -19,7 +19,7 @@ export type ReadState =
 export type SaveState =
   | { kind: 'idle' }
   | { kind: 'saving' }
-  | { kind: 'saved'; created: boolean; todos: TodoResult }
+  | { kind: 'saved'; created: boolean; /** The Lifeline project the doc is filed in. */ project: string; todos: TodoResult }
   | { kind: 'conflict'; message: string }
   | { kind: 'error'; message: string }
 
@@ -189,7 +189,7 @@ export function usePageTranscript(page: PageMeta, editor: Editor | null, onSaved
       await flushRef.current() // Lifeline gets exactly what is on screen
       const result = await window.quill.lifeline.savePage(pageId, { overwrite })
       if (result.ok) {
-        setSave({ kind: 'saved', created: result.created, todos: result.todos })
+        setSave({ kind: 'saved', created: result.created, project: result.project, todos: result.todos })
         onSaved()
       } else if (result.conflict) {
         setSave({ kind: 'conflict', message: result.error })

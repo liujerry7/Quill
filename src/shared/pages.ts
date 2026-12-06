@@ -17,8 +17,14 @@ export type Paper = 'plain' | 'lined' | 'graph'
 export interface PageMeta {
   id: string
   name: string
-  /** The Lifeline project this page is filed in (its folder); null = Unfiled. */
-  projectId: string | null
+  /** The World thing (a Lifeline noun entity) this page is filed on (its folder); null = Unfiled. */
+  thingId: string | null
+  /**
+   * Only on pages filed before Quill's folders became World things: the Lifeline project they
+   * were in. It stands in as the page's folder, and as its doc's home, until the page is moved
+   * onto a thing. See `homeOf` in shared/lifeline.
+   */
+  projectId?: string | null
   lifeline: LifelineLink | null
   createdAt: string
   updatedAt: string
@@ -43,10 +49,10 @@ export type PageContent = unknown
 export interface PagesApi {
   list(): Promise<PageMeta[]>
   get(id: string): Promise<PageMeta>
-  create(projectId: string | null, name?: string): Promise<PageMeta>
+  create(thingId: string | null, name?: string): Promise<PageMeta>
   rename(id: string, name: string): Promise<PageMeta>
-  /** Move a page to another folder (Lifeline project), or to Unfiled with null. */
-  setProject(id: string, projectId: string | null): Promise<PageMeta>
+  /** Move a page onto another World thing, or to Unfiled with null. */
+  setThing(id: string, thingId: string | null): Promise<PageMeta>
   remove(id: string): Promise<void>
   load(id: string): Promise<PageContent | null>
   save(id: string, content: PageContent): Promise<void>

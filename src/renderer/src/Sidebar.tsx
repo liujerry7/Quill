@@ -1,48 +1,32 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { MarkdownFile } from '../../shared/files'
-import type { FilterList, ProjectList } from '../../shared/lifeline'
+import { homeOf, type ThingList } from '../../shared/lifeline'
 import type { PageMeta } from '../../shared/pages'
 import type { Reading } from './DocView'
+import { buildTree, pathTo, type TreeNode } from './objectTree'
 import { PageList } from './PageList'
-import { ProjectPicker } from './ProjectPicker'
-import { buildFilterTree, buildTree, pathTo, type TreeNode } from './projectTree'
+import { ThingPicker } from './ThingPicker'
 
-/**
- * The sidebar view: every page in one list ("None"), Lifeline's project tree ("By goal"), or one
- * of the user's Lifeline filters by id.
- */
-const NONE = 'none'
-const BY_GOAL = 'by-goal'
-const VIEW_KEY = 'quill.sidebarView'
 const UNFILED_KEY = 'unfiled'
-
-function storedView(): string {
-  try {
-    return localStorage.getItem(VIEW_KEY) ?? BY_GOAL
-  } catch {
-    return BY_GOAL
-  }
-}
 
 interface Props {
   configured: boolean
-  projects: ProjectList | null
-  projectsError: string | null
-  filters: FilterList | null
+  things: ThingList | null
+  thingsError: string | null
   pages: PageMeta[]
   markdownFiles: MarkdownFile[]
-  /** The project the open page is in (null for Unfiled). */
+  /** The thing the open page is on (null for Unfiled). */
   folderId: string | null
   currentPageId: string | null
   /** The Markdown file open in the content window, if any. */
   reading: Reading | null
   /** Why adding a Markdown file failed, if it did. */
   fileError: string | null
-  /** A project picked from search: it becomes the current one and opens in the list. */
+  /** A thing picked from search: it becomes the current folder and opens in the list. */
   onSelectFolder(id: string | null): void
   onSelectPage(id: string): void
-  /** A new page in that project (null for Unfiled). */
-  onCreatePage(projectId: string | null): void
+  /** A new page on that thing (null for Unfiled). */
+  onCreatePage(thingId: string | null): void
   onRenamePage(id: string, name: string): void
   onRemovePage(id: string): void
   onOpenFile(id: string): void
@@ -52,49 +36,32 @@ interface Props {
 }
 
 /**
- * Lifeline's projects, each opening to the Quill pages in it. Quill only reads the projects:
- * it never renames, moves or deletes one.
+ * Lifeline's World: every thing (noun entity) it holds, nested as its World page nests them, each
+ * opening to the Quill pages filed on it. Quill only reads the World; it never changes it.
  */
 export function Sidebar(props: Props) {
-  const { configured, projects, projectsError, filters, pages, markdownFiles, folderId } = props
-  const list = projects?.projects ?? []
+  const { configured, things, thingsError, pages, markdownFiles, folderId } = props
+  const list = things?.things ?? []
 
-  const [view, setView] = useState(storedView)
-  const chooseView = (id: string) => {
-    setView(id)
-    try {
-      localStorage.setItem(VIEW_KEY, id)
-    } catch {
-      // Remembering the view is a convenience; without storage it just resets next launch.
-    }
-  }
-  const filter = view === NONE || view === BY_GOAL ? null : (filters?.filters.find((f) => f.id === view) ?? null)
-  // A filter that's gone (or not loaded yet) falls back to the project tree.
-  const flat = view === NONE
-
-  const byProject = useMemo(() => {
+  const byThing = useMemo(() => {
     const map = new Map<string | null, { pages: PageMeta[]; files: MarkdownFile[] }>()
     const entry = (id: string | null) => {
       let e = map.get(id)
       if (!e) map.set(id, (e = { pages: [], files: [] }))
       return e
     }
-    for (const p of pages) entry(p.projectId).pages.push(p)
-    for (const f of markdownFiles) entry(f.projectId).files.push(f)
+    for (const p of pages) entry(homeOf(p, list)).pages.push(p)
+    for (const f of markdownFiles) entry(homeOf(f, list)).files.push(f)
     return map
-  }, [pages, markdownFiles])
+  }, [pages, markdownFiles, list])
   const countOf = (id: string | null) => {
-    const e = byProject.get(id)
+    const e = byThing.get(id)
     return e ? e.pages.length + e.files.length : 0
   }
 
-  const tree = useMemo(() => {
-    // Projects holding pages or Markdown files always show, so nothing in Quill is out of reach.
-    const withPages = new Set([...byProject.keys()].filter((id): id is string => id !== null))
-    return filter ? buildFilterTree(list, filter, withPages, folderId) : buildTree(list, withPages, folderId)
-  }, [list, filter, byProject, folderId])
+  const tree = useMemo(() => buildTree(list), [list])
 
-  // Everything starts collapsed except the way down to the current project, and that project.
+  // Everything starts collapsed except the way down to the current thing, and that thing.
   const openPath = useMemo(() => (folderId ? pathTo(tree, folderId) : [UNFILED_KEY]), [tree, folderId])
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const openPathKey = openPath?.join('|') ?? ''
@@ -112,15 +79,15 @@ export function Sidebar(props: Props) {
     })
 
   const pageList = (id: string | null, all = false) => {
-    const e = all ? { pages, files: markdownFiles } : (byProject.get(id) ?? { pages: [], files: [] })
-    const name = (pid: string | null) => (pid === null ? 'Unfiled' : (list.find((p) => p.id === pid)?.name ?? ''))
+    const e = all ? { pages, files: markdownFiles } : (byThing.get(id) ?? { pages: [], files: [] })
+    const name = (home: string | null) => (home === null ? 'Unfiled' : (list.find((t) => t.id === home)?.name ?? ''))
     return (
       <PageList
         pages={all ? [...e.pages].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : e.pages}
         files={e.files}
         currentId={props.currentPageId}
         currentFileId={props.reading?.kind === 'file' ? props.reading.id : null}
-        folderName={all ? name : undefined}
+        folderName={all ? (filed) => name(homeOf(filed, list)) : undefined}
         onSelect={props.onSelectPage}
         onRename={props.onRenamePage}
         onRemove={props.onRemovePage}
@@ -130,60 +97,46 @@ export function Sidebar(props: Props) {
     )
   }
 
-  /** One row: a project (or Unfiled) that opens to its pages, or a group that only arranges projects. */
+  /** One row: a World thing that opens to the pages on it, or Unfiled. */
   const row = (opts: {
     key: string
     depth: number
     label: React.ReactNode
     title: string
-    projectId?: string | null
-    swatch?: string | null
-    group?: boolean
+    thingId: string | null
     children?: TreeNode[]
   }) => {
-    const isProject = opts.projectId !== undefined
     const open = expanded.has(opts.key)
     const kids = opts.children ?? []
-    const empty = !isProject && kids.length === 0
-    const count = isProject ? countOf(opts.projectId!) : 0
+    const count = countOf(opts.thingId)
     return (
       <li key={opts.key}>
         <div
-          className={`folder${isProject && opts.projectId === folderId ? ' selected' : ''}${opts.group ? ' group' : ''}`}
+          className={`folder${opts.thingId === folderId ? ' selected' : ''}`}
           style={{ paddingLeft: 4 + opts.depth * 14 }}
         >
-          <button
-            className="folder-name"
-            onClick={() => toggle(opts.key)}
-            title={opts.title}
-            disabled={empty}
-            aria-expanded={empty ? undefined : open}
-          >
-            <span className="chevron">{empty ? '' : open ? '▾' : '▸'}</span>
-            {opts.swatch && <span className="swatch" style={{ background: opts.swatch }} />}
+          <button className="folder-name" onClick={() => toggle(opts.key)} title={opts.title} aria-expanded={open}>
+            <span className="chevron">{open ? '▾' : '▸'}</span>
             <span className="label">{opts.label}</span>
             {count > 0 && <span className="count">{count}</span>}
-            {empty && <span className="count">empty</span>}
           </button>
-          {isProject && (
-            <button
-              className="add-page"
-              onClick={() => {
-                setExpanded((prev) => new Set([...prev, opts.key]))
-                props.onCreatePage(opts.projectId!)
-              }}
-              aria-label={`New page in ${opts.title}`}
-              title="New page here"
-            >
-              +
-            </button>
-          )}
+          <button
+            className="add-page"
+            onClick={() => {
+              setExpanded((prev) => new Set([...prev, opts.key]))
+              props.onCreatePage(opts.thingId)
+            }}
+            aria-label={`New page on ${opts.title}`}
+            title="New page here"
+          >
+            +
+          </button>
         </div>
         {open && (
           <div className="folder-open">
-            {/* A project with sub-projects and no pages just opens to its sub-projects. */}
-            {isProject && (count > 0 || kids.length === 0) && (
-              <div style={{ paddingLeft: 22 + opts.depth * 14 }}>{pageList(opts.projectId!)}</div>
+            {/* A thing with others inside it and no pages of its own just opens to those. */}
+            {(count > 0 || kids.length === 0) && (
+              <div style={{ paddingLeft: 22 + opts.depth * 14 }}>{pageList(opts.thingId)}</div>
             )}
             {kids.length > 0 && <ul>{kids.map(renderNode)}</ul>}
           </div>
@@ -193,35 +146,25 @@ export function Sidebar(props: Props) {
   }
 
   const renderNode = (node: TreeNode): React.ReactNode =>
-    node.project
-      ? row({
-          key: node.key,
-          depth: node.depth,
-          label: node.project.name,
-          title: node.project.name,
-          projectId: node.project.id,
-          swatch: node.project.color,
-          children: node.children,
-        })
-      : row({ key: node.key, depth: node.depth, label: node.group!.name, title: node.group!.name, group: true, children: node.children })
+    row({
+      key: node.key,
+      depth: node.depth,
+      label: node.thing.name,
+      // What it is, and where it sits, are Lifeline's; the row shows its name and says the rest.
+      title: node.thing.kind ? `${node.thing.name} — ${node.thing.kind}` : node.thing.name,
+      thingId: node.thing.id,
+      children: node.children,
+    })
 
-  const stale = (projects?.stale || filters?.stale) ?? false
+  // Without Lifeline, or before its World has anything in it, every page sits in one list.
+  const flat = !configured || list.length === 0
   return (
     <aside className="sidebar">
       <header>
-        <select className="view-select" value={flat ? NONE : filter ? filter.id : BY_GOAL} onChange={(e) => chooseView(e.target.value)} aria-label="Group pages by">
-          <option value={NONE}>None</option>
-          {configured && <option value={BY_GOAL}>By goal</option>}
-          {configured &&
-            filters?.filters.map((f) => (
-              <option key={f.id} value={f.id}>
-                {f.name}
-              </option>
-            ))}
-        </select>
+        <span className="sidebar-title">World</span>
         <span className="header-end">
-          {configured && stale && (
-            <span className="chip" title={projects?.error ?? filters?.error}>offline</span>
+          {configured && things?.stale && (
+            <span className="chip" title={things.error}>offline</span>
           )}
           <button className="icon-button" onClick={props.onHide} aria-label="Hide sidebar" title="Hide sidebar">
             «
@@ -231,15 +174,18 @@ export function Sidebar(props: Props) {
 
       {!configured && (
         <p className="note">
-          Connect Lifeline to file pages in its projects: add <code>LIFELINE_URL</code> and{' '}
+          Connect Lifeline to file pages on the things in its World: add <code>LIFELINE_URL</code> and{' '}
           <code>LIFELINE_TOKEN</code> to Quill's{' '}
           <button className="link" onClick={() => window.quill.app.openEnv()}>.env</button> and restart.
         </p>
       )}
-      {configured && projectsError && <p className="note error-text">{projectsError}</p>}
+      {configured && thingsError && <p className="note error-text">{thingsError}</p>}
+      {configured && !thingsError && list.length === 0 && (
+        <p className="note">Lifeline's World has nothing in it yet. Add a thing there and it shows up here.</p>
+      )}
       {props.fileError && <p className="note error-text">{props.fileError}</p>}
 
-      {flat || !configured ? (
+      {flat ? (
         <div className="tree">
           <button className="new-page-top" onClick={() => props.onCreatePage(null)}>
             + New page
@@ -248,12 +194,10 @@ export function Sidebar(props: Props) {
         </div>
       ) : (
         <>
-          {list.length > 0 && (
-            <ProjectPicker projects={list} placeholder="Find a project…" onPick={(p) => props.onSelectFolder(p.id)} />
-          )}
+          <ThingPicker things={list} placeholder="Find a thing…" onPick={(t) => props.onSelectFolder(t.id)} />
           <ul className="tree">
             {tree.map(renderNode)}
-            {row({ key: UNFILED_KEY, depth: 0, label: <span className="unfiled">Unfiled</span>, title: 'Unfiled', projectId: null })}
+            {row({ key: UNFILED_KEY, depth: 0, label: <span className="unfiled">Unfiled</span>, title: 'Unfiled', thingId: null })}
           </ul>
         </>
       )}

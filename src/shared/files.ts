@@ -5,8 +5,10 @@ export interface MarkdownFile {
   id: string
   name: string
   path: string
-  /** The Lifeline project (Quill folder) it was added to, or null for Unfiled. */
-  projectId: string | null
+  /** The World thing (Quill folder) it was added to, or null for Unfiled. */
+  thingId: string | null
+  /** Only on files added before Quill's folders became World things: the project they were in. */
+  projectId?: string | null
   addedAt: string
 }
 
@@ -21,9 +23,9 @@ export interface LocalDoc {
 export interface FilesApi {
   list(): Promise<MarkdownFile[]>
   /** Asks for a Markdown file and adds it to a folder; null if the dialog was cancelled. */
-  pick(projectId: string | null): Promise<MarkdownFile | null>
+  pick(thingId: string | null): Promise<MarkdownFile | null>
   /** Adds a dropped file (see pathForFile) to a folder. */
-  add(path: string, projectId: string | null): Promise<MarkdownFile>
+  add(path: string, thingId: string | null): Promise<MarkdownFile>
   /** Takes it out of Quill. The file on disk is left alone. */
   remove(id: string): Promise<void>
   read(id: string): Promise<LocalDoc>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { MarkdownFile } from '../../shared/files'
+import type { Filed } from '../../shared/lifeline'
 import type { PageMeta } from '../../shared/pages'
 
 interface Props {
@@ -7,8 +8,8 @@ interface Props {
   files: MarkdownFile[]
   currentId: string | null
   currentFileId: string | null
-  /** In the list of every page: names each page's project under it. */
-  folderName?(projectId: string | null): string
+  /** In the list of every page: names the folder each page sits in, under it. */
+  folderName?(filed: Filed): string
   onSelect(id: string): void
   onRename(id: string, name: string): void
   onRemove(id: string): void
@@ -49,7 +50,7 @@ export function PageList(props: Props) {
               <span className="kind page">Page</span>
               <span className="text">
                 <span className="label">{page.name}</span>
-                {props.folderName && <span className="where">{props.folderName(page.projectId)}</span>}
+                {props.folderName && <span className="where">{props.folderName(page)}</span>}
               </span>
               {page.lifeline && <span className="saved-dot" aria-label="saved to Lifeline" />}
             </button>
@@ -80,7 +81,7 @@ export function PageList(props: Props) {
             <span className="kind file">MD</span>
             <span className="text">
               <span className="label">{file.name}</span>
-              {props.folderName && <span className="where">{props.folderName(file.projectId)}</span>}
+              {props.folderName && <span className="where">{props.folderName(file)}</span>}
             </span>
           </button>
           {confirmingId === file.id ? (

@@ -51,7 +51,7 @@ export function drawMarks(editor: Editor, checkId: string, marks: CheckMark[], r
           y: a.y - pad,
           isLocked: true,
           meta,
-          props: { richText: toRichText(m.note || 'walkthrough in Feedback'), color: 'blue', size: 's', font: 'draw', autoSize: true },
+          props: { richText: toRichText(m.note || 'see walkthrough'), color: 'blue', size: 's', font: 'draw', autoSize: true },
         },
       ]
     }

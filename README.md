@@ -1,7 +1,8 @@
 # Quill
 
 Handwritten notes on a drawing tablet. Claude reads the ink, and Quill saves the
-transcription to Lifeline. Electron + Vite + React + TypeScript, with a tldraw canvas.
+transcription to Lifeline, filed on the thing in your World it is about. Electron + Vite +
+React + TypeScript, with a tldraw canvas.
 
 ## Install
 
@@ -52,15 +53,17 @@ worked: drag a box over the problem and your working, with your final answer box
 Claude solves it itself first (up to textbook calculus and differential equations, checking its
 own answer and counting equivalent forms as right), then marks your work in red pen (a dashed
 box round each mistake with a short note, a green tick by a correct answer) and puts each
-correction under its line in the transcript preview. **Feedback** in the top bar shows what it
-found: a verdict, what went right, the first mistake and why, and a correct solution. Stuck?
-Write **?** under a problem instead of working and check that: Claude walks you through it step
-by step and leaves a blue note by the ?. Each problem keeps its own check (checking the same area
-again replaces it, and **×** on a check removes it and its marks). Claude never reads the marks
+correction under its line in the transcript preview. What it found sits under that preview — a
+verdict, what went right, the first mistake and why, and a correct solution — so a check opens
+the **Transcript** panel. Stuck? Write **?** under a problem instead of working and check that:
+Claude walks you through it step by step there and leaves a blue note by the ?. Each problem
+keeps its own check (checking the same area again replaces it, and **×** on a check removes it
+and its marks). Claude never reads the marks
 as your writing, and the transcript itself, and what's saved to Lifeline, stay as you wrote them.
-Checks are kept with the page (`pages/<id>.check.json`). The page scrolls with the bar on the canvas's
-left edge (drag it, or tap the track for a screen at a time). New pages come from the
-**+** on any project's row or **File ▸ New page**; **✎** renames a page and **×** deletes it (into
+Checks are kept with the page (`pages/<id>.check.json`). The page scrolls with the bar down the
+canvas's right edge (drag it, or tap the track for a screen at a time), where the sidebar's and
+the transcript's bars are; they all look the same. New pages come from the
+**+** on any thing's row or **File ▸ New page**; **✎** renames a page and **×** deletes it (into
 Quill's trash folder). The **«** at the top of the sidebar hides it to a rail.
 
 Markdown files can sit in a folder beside pages (drop `.md` files onto the window). They're labelled **MD** and open read-only in the content window, read fresh from disk
@@ -69,21 +72,28 @@ from Quill leaves the file alone.
 
 ## Lifeline
 
-Quill is an MCP client of Lifeline's own `/mcp` endpoint (no Lifeline changes). Put
+Quill is an MCP client of Lifeline's own `/mcp` endpoint. It needs Lifeline's `list_things` tool
+(the World's things, with their kind, where each sits, and the projects it is linked to); an older
+Lifeline says so in the sidebar instead of showing folders. Put
 `LIFELINE_URL` and `LIFELINE_TOKEN` in Quill's `.env` (Settings ▸ AI access in Lifeline gives both;
 the token needs read-and-write). Then:
 
-- **The sidebar is Lifeline's projects.** Each opens (tap the row) to the Quill pages in it and
-  its sub-projects, with a **+** on the right for a new page there. The menu at the top picks
-  the arrangement: **None** is one list of every page with **+ New page** at the top; **By goal**
-  is Lifeline's project tree; each of your Lifeline filters ("By product", "By activity"…) shows
-  the projects filed in it, with whatever it doesn't place under "Not in …". Every unfinished
-  project shows, so a page can go anywhere. Search finds any project. Quill only reads projects;
-  it never renames, moves or deletes one. Projects and filters are cached, so they still show
-  offline.
-- **Context:** on launch Quill opens the project whose clock is running in Lifeline.
-- **File ▸ Save to Lifeline** makes a doc from the page's transcript in the page's project, and
-  later saves update that same doc. Ink colour carries meaning when Claude reads a page: black is notes and practice problems,
+- **The sidebar is Lifeline's World.** Lifeline is organised around objects and verbs, and its
+  World page lists its **things** — noun entities, one per particular object (Home, a course, a
+  piece of software), each sitting inside another. Those are Quill's folders, nested the same way.
+  Each opens (tap the row) to the Quill pages filed on it and the things inside it, with a **+**
+  on the right for a new page there. Search finds any thing. Quill only reads the World; it never
+  renames, moves or deletes anything in it. The list is cached, so it still shows offline.
+  Pages filed before this — when folders were Lifeline projects — show on whichever thing owns
+  that project; if none does, they sit in **Unfiled**, the page bar says "Not on a thing yet",
+  and saving still updates their old doc until you move them onto one (**File ▸ Move to a
+  thing…**).
+- **Context:** on launch Quill opens the thing the clock running in Lifeline is on, through that
+  clock's project.
+- **File ▸ Save to Lifeline** makes a doc from the page's transcript, and later saves update that
+  same doc. A Lifeline doc lives in a *project*, so the page's thing lends its own: the doc is
+  filed in the first project linked to that thing (`set_project_words things` in Lifeline links
+  them). A thing with no project can't take a doc yet, and Quill says so. Ink colour carries meaning when Claude reads a page: black is notes and practice problems,
   **green** is to-dos, and **red** is your own questions, ideas, guesses and thoughts (written as
   quotes labelled Question, Idea, Guess or Thought). Green ink, or anything labelled **TODO** (`TODO: email the TA`, or a
   `TODO` heading over a list) also becomes a to-do in that project. A to-do already added from
@@ -99,7 +109,7 @@ Point a test run at a scratch data folder so it never touches real notes:
 
 - [x] Step 1: canvas, pen pressure, autosave, page list
 - [x] Step 2: Read handwriting with Claude (main process holds the key)
-- [x] Step 3: Lifeline projects as folders, docs view, Save to Lifeline
+- [x] Step 3: Lifeline's World things as folders, docs view, Save to Lifeline
 - [x] Windows installer with automatic updates from GitHub Releases
 
 `npm run dev` has tldraw fully unlocked. Release builds read a tldraw license key (a free hobby

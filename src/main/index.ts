@@ -32,9 +32,9 @@ if (!app.requestSingleInstanceLock()) {
 function registerHandlers() {
   ipcMain.handle('pages:list', () => pages.listPages())
   ipcMain.handle('pages:get', (_e, id: string) => pages.getPage(id))
-  ipcMain.handle('pages:create', (_e, projectId: string | null, name?: string) => pages.createPage(projectId, name))
+  ipcMain.handle('pages:create', (_e, thingId: string | null, name?: string) => pages.createPage(thingId, name))
   ipcMain.handle('pages:rename', (_e, id: string, name: string) => pages.renamePage(id, name))
-  ipcMain.handle('pages:setProject', (_e, id: string, projectId: string | null) => pages.setPageProject(id, projectId))
+  ipcMain.handle('pages:setThing', (_e, id: string, thingId: string | null) => pages.setPageThing(id, thingId))
   ipcMain.handle('pages:remove', (_e, id: string) => pages.removePage(id))
   ipcMain.handle('pages:load', (_e, id: string) => pages.loadPage(id))
   ipcMain.handle('pages:save', (_e, id: string, content: unknown) => pages.savePage(id, content))
@@ -75,9 +75,8 @@ function registerHandlers() {
   )
 
   ipcMain.handle('lifeline:isConfigured', () => lifeline.isConfigured())
-  ipcMain.handle('lifeline:listProjects', () => lifeline.listProjects())
-  ipcMain.handle('lifeline:listFilters', () => lifeline.listFilters())
-  ipcMain.handle('lifeline:currentProjectId', () => lifeline.currentProjectId())
+  ipcMain.handle('lifeline:listThings', () => lifeline.listThings())
+  ipcMain.handle('lifeline:currentThingId', () => lifeline.currentThingId())
   ipcMain.handle('lifeline:listDocs', (_e, projectId: string) => lifeline.listDocs(projectId))
   ipcMain.handle('lifeline:readDoc', (_e, docId: string) => lifeline.readDoc(docId))
   ipcMain.handle('lifeline:savePage', (_e, pageId: string, opts?: { overwrite?: boolean }) =>
@@ -85,8 +84,8 @@ function registerHandlers() {
   )
 
   ipcMain.handle('files:list', () => files.listFiles())
-  ipcMain.handle('files:pick', (e, projectId: string | null) => files.pickFile(e.sender, projectId))
-  ipcMain.handle('files:add', (_e, file: string, projectId: string | null) => files.addFile(file, projectId))
+  ipcMain.handle('files:pick', (e, thingId: string | null) => files.pickFile(e.sender, thingId))
+  ipcMain.handle('files:add', (_e, file: string, thingId: string | null) => files.addFile(file, thingId))
   ipcMain.handle('files:remove', (_e, id: string) => files.removeFile(id))
   ipcMain.handle('files:read', (_e, id: string) => files.readFile(id))
 

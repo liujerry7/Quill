@@ -37,9 +37,10 @@ async function writeAtomic(file: string, data: string) {
 async function readIndex(): Promise<PageIndex> {
   try {
     const index = JSON.parse(await fs.readFile(indexFile(), 'utf8')) as PageIndex
-    // Pages from before folders existed are Unfiled and not yet saved to Lifeline.
+    // Pages from before folders existed are Unfiled and not yet saved to Lifeline. One filed
+    // when folders were Lifeline projects keeps its `projectId`; `homeOf` reads it as a folder.
     for (const page of index.pages) {
-      page.projectId ??= null
+      page.thingId ??= null
       page.lifeline ??= null
     }
     return index
@@ -78,14 +79,14 @@ export async function getPage(id: string): Promise<PageMeta> {
   return findPage(await readIndex(), id)
 }
 
-export function createPage(projectId: string | null, name?: string): Promise<PageMeta> {
+export function createPage(thingId: string | null, name?: string): Promise<PageMeta> {
   return editIndex((index) => {
     const now = new Date().toISOString()
-    const inFolder = index.pages.filter((p) => p.projectId === projectId).length
+    const inFolder = index.pages.filter((p) => p.thingId === thingId).length
     const page: PageMeta = {
       id: randomUUID(),
       name: name?.trim() || `Page ${inFolder + 1}`,
-      projectId,
+      thingId,
       lifeline: null,
       createdAt: now,
       updatedAt: now,
@@ -95,11 +96,13 @@ export function createPage(projectId: string | null, name?: string): Promise<Pag
   })
 }
 
-export function setPageProject(id: string, projectId: string | null): Promise<PageMeta> {
+/** Move a page onto a World thing (null = Unfiled); it stops standing in its old project. */
+export function setPageThing(id: string, thingId: string | null): Promise<PageMeta> {
   checkId(id)
   return editIndex((index) => {
     const page = findPage(index, id)
-    page.projectId = projectId
+    page.thingId = thingId
+    delete page.projectId
     page.updatedAt = new Date().toISOString()
     return { ...page }
   })

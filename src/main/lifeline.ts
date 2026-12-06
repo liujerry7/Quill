@@ -5,15 +5,12 @@ import { createHash } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import type {
-  FilterFolder,
-  FilterList,
   LifelineDoc,
-  LifelineFilter,
   LifelineDocMeta,
-  LifelineProject,
-  ProjectList,
+  LifelineThing,
   Result,
   SaveResult,
+  ThingList,
   TodoResult,
 } from '../shared/lifeline'
 import type { PageMeta } from '../shared/pages'
@@ -85,14 +82,36 @@ async function attempt<T>(fn: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-// ---- projects (cached, so folders still show offline) ----------------------------
+// ---- the World's things: Quill's folders (cached, so they still show offline) -----
 
-interface RawProject {
+interface RawThing {
   id: string
   name: string
-  status: LifelineProject['status']
-  color?: string | null
-  parent_ids?: string[]
+  kind?: string | null
+  within_id?: string | null
+  project_ids?: string[]
+}
+
+/** An older Lifeline has no `list_things`; say so rather than report it as being offline. */
+const MISSING_TOOL = /unknown tool|tool .*not found|not found: list_things|method not found|-32601/i
+
+async function fetchThings(): Promise<LifelineThing[]> {
+  try {
+    return (await call<RawThing[]>('list_things')).map(
+      (t): LifelineThing => ({
+        id: t.id,
+        name: t.name,
+        kind: t.kind ?? null,
+        withinId: t.within_id ?? null,
+        projectIds: t.project_ids ?? [],
+      }),
+    )
+  } catch (err) {
+    const message = (err as Error).message
+    if (MISSING_TOOL.test(message))
+      throw new ToolError("This Lifeline doesn't have `list_things` yet, so Quill can't see the World's things. Update Lifeline and restart Quill.")
+    throw err
+  }
 }
 
 /**
@@ -116,56 +135,11 @@ async function cached<T>(name: string, fetch: () => Promise<T>): Promise<Result<
   }
 }
 
-export async function listProjects(): Promise<Result<ProjectList>> {
-  const result = await cached('projects', async () =>
-    (await call<RawProject[]>('list_projects')).map(
-      (p): LifelineProject => ({
-        id: p.id,
-        name: p.name,
-        status: p.status,
-        parentIds: p.parent_ids ?? [],
-        color: p.color ?? null,
-      }),
-    ),
-  )
+export async function listThings(): Promise<Result<ThingList>> {
+  const result = await cached('things', fetchThings)
   if (!result.ok) return result
   const { value, ...rest } = result.value
-  return { ok: true, value: { projects: value, ...rest } }
-}
-
-// ---- filters: the user's own arrangements of projects into folders ------------------
-
-interface RawFilterFolder {
-  id: string
-  name: string
-  folders?: RawFilterFolder[]
-  projects?: { id: string }[]
-  /** `via` names the filed project a task is here through; absent when the task is filed directly. */
-  tasks?: { id: string; via?: string }[]
-}
-
-const toFolder = (f: RawFilterFolder): FilterFolder => ({
-  id: f.id,
-  name: f.name,
-  folders: (f.folders ?? []).map(toFolder),
-  itemIds: [...(f.projects ?? []).map((p) => p.id), ...(f.tasks ?? []).filter((t) => !t.via).map((t) => t.id)],
-})
-
-/** A filter: its folders, plus (newer Lifeline) projects and tasks filed at its top level. */
-interface RawFilter extends RawFilterFolder {
-  home?: boolean
-}
-
-export async function listFilters(): Promise<Result<FilterList>> {
-  const result = await cached('filters', async () =>
-    (await call<RawFilter[]>('list_filters')).map((f): LifelineFilter => {
-      const top = toFolder(f)
-      return { id: f.id, name: f.name, folders: top.folders, itemIds: top.itemIds }
-    }),
-  )
-  if (!result.ok) return result
-  const { value, ...rest } = result.value
-  return { ok: true, value: { filters: value, ...rest } }
+  return { ok: true, value: { things: value, ...rest } }
 }
 
 // ---- context: what Lifeline says you're working on --------------------------------
@@ -176,11 +150,14 @@ interface RawSession {
   running: boolean
 }
 
-export function currentProjectId(): Promise<Result<string | null>> {
+/** The thing the running clock's project belongs to, so Quill opens where the work is. */
+export function currentThingId(): Promise<Result<string | null>> {
   return attempt(async () => {
     const running = await call<RawSession[]>('list_time_tracked', { running_only: true, limit: 10 })
     // Most recent first; skip any session that isn't filed on a project.
-    return running.find((s) => s.task_id)?.task_id ?? null
+    const project = running.find((s) => s.task_id)?.task_id
+    if (!project) return null
+    return (await fetchThings()).find((t) => t.projectIds.includes(project))?.id ?? null
   })
 }
 
@@ -215,14 +192,44 @@ export function readDoc(docId: string): Promise<Result<LifelineDoc>> {
 
 // ---- saving a page --------------------------------------------------------------------
 
+interface RawProject {
+  id: string
+  name: string
+  parent_ids?: string[]
+}
+
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex')
+
+/**
+ * Where a page's doc goes. A doc is filed on a Lifeline project, so the page's thing lends its
+ * own: the first project linked to it. A page filed before Quill moved to objects keeps the
+ * project it was in until it's moved onto a thing.
+ */
+async function homeProject(page: PageMeta): Promise<{ id: string; name: string }> {
+  const projects = await call<RawProject[]>('list_projects')
+  const named = (id: string) => ({ id, name: projects.find((p) => p.id === id)?.name ?? 'Lifeline' })
+
+  if (page.thingId) {
+    const thing = (await fetchThings()).find((t) => t.id === page.thingId)
+    if (!thing) throw new ToolError("This page's thing is gone from Lifeline's World. Move the page onto another one.")
+    const project = thing.projectIds.find((id) => projects.some((p) => p.id === id))
+    if (!project)
+      throw new ToolError(
+        `“${thing.name}” isn't linked to a Lifeline project, and a doc has to live in one. Link it in Lifeline, then save again.`,
+      )
+    return named(project)
+  }
+  if (page.projectId && projects.some((p) => p.id === page.projectId)) return named(page.projectId)
+  throw new ToolError('Put this page on a World thing first.')
+}
 
 export async function savePage(pageId: string, opts: { overwrite?: boolean } = {}): Promise<SaveResult> {
   try {
     const page = await pages.getPage(pageId)
-    if (!page.projectId) return { ok: false, error: 'Choose a Lifeline project for this page first.' }
+    if (!page.thingId && !page.projectId) return { ok: false, error: 'Put this page on a World thing first.' }
     const transcript = (await pages.loadTranscript(pageId)).trim()
     if (!transcript) return { ok: false, error: 'Nothing to save yet: press Read first.' }
+    const project = await homeProject(page)
 
     // The footer says where the doc came from; the id lets a later tool find the ink again.
     const body = `${transcript}\n\n---\n*From Quill page "${page.name}" · quill:${page.id}*\n`
@@ -245,16 +252,28 @@ export async function savePage(pageId: string, opts: { overwrite?: boolean } = {
           title: page.name,
           body,
           // The page moved folders: move the doc's home too (unless it's already filed there).
-          ...(existing.project_ids.includes(page.projectId) ? {} : { project_id: page.projectId }),
+          ...(existing.project_ids.includes(project.id) ? {} : { project_id: project.id }),
         })
         await pages.setPageLink(pageId, { docId: existing.id, bodyHash: sha256(body), savedAt: new Date().toISOString() })
-        return { ok: true, docId: existing.id, created: false, todos: await addTodos(page, transcript) }
+        return {
+          ok: true,
+          docId: existing.id,
+          created: false,
+          project: project.name,
+          todos: await addTodos(page, transcript, project.id),
+        }
       }
     }
 
-    const created = await call<{ doc_id: string }>('create_doc', { project_id: page.projectId, title: page.name, body })
+    const created = await call<{ doc_id: string }>('create_doc', { project_id: project.id, title: page.name, body })
     await pages.setPageLink(pageId, { docId: created.doc_id, bodyHash: sha256(body), savedAt: new Date().toISOString() })
-    return { ok: true, docId: created.doc_id, created: true, todos: await addTodos(page, transcript) }
+    return {
+      ok: true,
+      docId: created.doc_id,
+      created: true,
+      project: project.name,
+      todos: await addTodos(page, transcript, project.id),
+    }
   } catch (err) {
     const message = (err as Error).message
     return { ok: false, error: err instanceof ToolError ? message : `Couldn't reach Lifeline: ${message}` }
@@ -264,13 +283,11 @@ export async function savePage(pageId: string, opts: { overwrite?: boolean } = {
 // ---- to-dos: TODO lines become to-dos in the page's project ---------------------------
 
 /**
- * Each TODO on the page becomes a to-do (a project with no sub-projects) under the page's
- * project. One already added from this page, or already in that project by the same name (even
+ * Each TODO on the page becomes a to-do (a project with no sub-projects) under the project the
+ * page's doc lives in. One already added from this page, or already there by the same name (even
  * if finished), is left alone, so saving again never repeats one.
  */
-async function addTodos(page: PageMeta, transcript: string): Promise<TodoResult> {
-  const projectId = page.projectId
-  if (!projectId) return { added: [] }
+async function addTodos(page: PageMeta, transcript: string, projectId: string): Promise<TodoResult> {
   const done = new Set((page.todos ?? []).map(todoKey))
   const wanted = findTodos(transcript).filter((t) => !done.has(todoKey(t)))
   if (wanted.length === 0) return { added: [] }

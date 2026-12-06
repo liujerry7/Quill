@@ -8,9 +8,9 @@ import type { ReadApi } from '../shared/read'
 const pages: PagesApi = {
   list: () => ipcRenderer.invoke('pages:list'),
   get: (id) => ipcRenderer.invoke('pages:get', id),
-  create: (projectId, name) => ipcRenderer.invoke('pages:create', projectId, name),
+  create: (thingId, name) => ipcRenderer.invoke('pages:create', thingId, name),
   rename: (id, name) => ipcRenderer.invoke('pages:rename', id, name),
-  setProject: (id, projectId) => ipcRenderer.invoke('pages:setProject', id, projectId),
+  setThing: (id, thingId) => ipcRenderer.invoke('pages:setThing', id, thingId),
   remove: (id) => ipcRenderer.invoke('pages:remove', id),
   load: (id) => ipcRenderer.invoke('pages:load', id),
   save: (id, content) => ipcRenderer.invoke('pages:save', id, content),
@@ -44,9 +44,8 @@ const ink: ReadApi = {
 
 const lifeline: LifelineApi = {
   isConfigured: () => ipcRenderer.invoke('lifeline:isConfigured'),
-  listProjects: () => ipcRenderer.invoke('lifeline:listProjects'),
-  listFilters: () => ipcRenderer.invoke('lifeline:listFilters'),
-  currentProjectId: () => ipcRenderer.invoke('lifeline:currentProjectId'),
+  listThings: () => ipcRenderer.invoke('lifeline:listThings'),
+  currentThingId: () => ipcRenderer.invoke('lifeline:currentThingId'),
   listDocs: (projectId) => ipcRenderer.invoke('lifeline:listDocs', projectId),
   readDoc: (docId) => ipcRenderer.invoke('lifeline:readDoc', docId),
   savePage: (pageId, opts) => ipcRenderer.invoke('lifeline:savePage', pageId, opts),
@@ -69,8 +68,8 @@ const appApi: AppApi = {
 
 const files: FilesApi = {
   list: () => ipcRenderer.invoke('files:list'),
-  pick: (projectId) => ipcRenderer.invoke('files:pick', projectId),
-  add: (path, projectId) => ipcRenderer.invoke('files:add', path, projectId),
+  pick: (thingId) => ipcRenderer.invoke('files:pick', thingId),
+  add: (path, thingId) => ipcRenderer.invoke('files:add', path, thingId),
   remove: (id) => ipcRenderer.invoke('files:remove', id),
   read: (id) => ipcRenderer.invoke('files:read', id),
   pathForFile: (file) => webUtils.getPathForFile(file),

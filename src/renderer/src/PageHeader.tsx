@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { LifelineProject } from '../../shared/lifeline'
+import { homeOf, type LifelineThing } from '../../shared/lifeline'
 import type { PageMeta, Paper } from '../../shared/pages'
-import { ProjectPicker } from './ProjectPicker'
+import { ThingPicker } from './ThingPicker'
+import type { CheckState } from './useCheckWork'
 import type { ReadState, SaveState } from './usePageTranscript'
 
 const PAPERS: { id: Paper; label: string }[] = [
@@ -14,50 +15,46 @@ interface Props {
   page: PageMeta
   paper: Paper
   configured: boolean
-  projects: LifelineProject[]
+  things: LifelineThing[]
   hasText: boolean
   auto: boolean
   read: ReadState
   save: SaveState
+  /** A check from the Check work tool: its marks go on the page, its corrections in the transcript. */
+  check: CheckState
   transcriptOpen: boolean
   onToggleTranscript(): void
-  feedbackOpen: boolean
-  /** A check from the Check work tool is under way. */
-  checking: boolean
-  onToggleFeedback(): void
   onReadNow(): void
   onSave(overwrite?: boolean): void
   onDismissSave(): void
-  onMove(projectId: string | null): void
+  onMove(thingId: string | null): void
   onPaper(paper: Paper): void
   onNewPage(): void
 }
 
 /** The bar above the canvas: the File menu, the page's name, read status, the transcript toggle. */
 export function PageHeader(props: Props) {
-  const { page, read, save } = props
-  const projectName = page.projectId
-    ? (props.projects.find((p) => p.id === page.projectId)?.name ?? '…')
-    : 'Unfiled'
+  const { page, read, save, check } = props
+  const folderName = folderOf(page, props.things)
 
   return (
     <>
       <header className="page-header">
-        <FileMenu {...props} projectName={projectName} />
+        <FileMenu {...props} folderName={folderName} />
         <span className="page-title" title={page.name}>{page.name}</span>
-        <span className="page-folder muted" title={projectName}>{projectName}</span>
+        <span className="page-folder muted" title={folderName}>{folderName}</span>
         <span className="spacer" />
+        {check.kind !== 'idle' && (
+          <span
+            className={`read-status${check.kind === 'error' ? ' error-text' : ''}`}
+            title={check.kind === 'error' ? check.message : 'Claude is marking the work you boxed'}
+          >
+            {check.kind === 'checking' ? 'Checking your work…' : "Couldn't check that"}
+          </span>
+        )}
         <span className={`read-status${read.kind === 'error' ? ' error-text' : ''}`} title={read.kind === 'error' ? read.message : undefined}>
           {readLabel(read, props.auto)}
         </span>
-        <button
-          className={`toggle${props.feedbackOpen ? ' on' : ''}`}
-          onClick={props.onToggleFeedback}
-          aria-pressed={props.feedbackOpen}
-          title="Claude's checks of your work (box a problem with the Check work tool)"
-        >
-          {props.checking ? 'Checking…' : 'Feedback'}
-        </button>
         <button
           className={`toggle${props.transcriptOpen ? ' on' : ''}`}
           onClick={props.onToggleTranscript}
@@ -83,7 +80,7 @@ export function PageHeader(props: Props) {
       {save.kind === 'saved' && (
         <div className={`notice${save.todos.error ? ' error' : ''}`}>
           <span>
-            {save.created ? `Saved as a new doc in ${projectName}.` : `Updated in ${projectName}.`}
+            {save.created ? `Saved as a new doc in ${save.project}.` : `Updated in ${save.project}.`}
             {save.todos.added.length > 0 &&
               ` Added ${save.todos.added.length === 1 ? 'a to-do' : `${save.todos.added.length} to-dos`}: ${save.todos.added.join('; ')}.`}
             {save.todos.error && ` Some to-dos weren't added: ${save.todos.error}`}
@@ -93,6 +90,15 @@ export function PageHeader(props: Props) {
       )}
     </>
   )
+}
+
+/** The page's folder: the World thing it sits on, by name. */
+function folderOf(page: PageMeta, things: LifelineThing[]): string {
+  const home = homeOf(page, things)
+  if (home) return things.find((t) => t.id === home)?.name ?? '…'
+  // Filed back when folders were projects, and that project belongs to no thing: its doc still
+  // has a home in Lifeline, but Quill has nowhere to show it until it's moved onto one.
+  return page.projectId ? 'Not on a thing yet' : 'Unfiled'
 }
 
 function readLabel(read: ReadState, auto: boolean): string {
@@ -114,7 +120,7 @@ function readLabel(read: ReadState, auto: boolean): string {
  * Opens on a tap or click (never on hover, so it works with a pen), closes on a tap outside,
  * Escape, or after choosing something.
  */
-function FileMenu(props: Props & { projectName: string }) {
+function FileMenu(props: Props & { folderName: string }) {
   const { page, configured, save } = props
   const [open, setOpen] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -149,8 +155,8 @@ function FileMenu(props: Props & { projectName: string }) {
   const saving = save.kind === 'saving'
   const whyNotSave = !configured
     ? 'Connect Lifeline in .env first'
-    : !page.projectId
-      ? 'Move this page into a Lifeline project first'
+    : !page.thingId && !page.projectId
+      ? 'Put this page on a thing in your World first'
       : !props.hasText
         ? 'Nothing transcribed yet'
         : null
@@ -164,13 +170,13 @@ function FileMenu(props: Props & { projectName: string }) {
         <div className="menu-panel" role="menu">
           {moving ? (
             <div className="menu-picker">
-              <ProjectPicker
-                projects={props.projects}
-                placeholder="Move to project…"
+              <ThingPicker
+                things={props.things}
+                placeholder="Move to a thing…"
                 autoFocus
-                onPick={(p) => {
+                onPick={(t) => {
                   close()
-                  props.onMove(p.id)
+                  props.onMove(t.id)
                 }}
                 onCancel={() => setMoving(false)}
               />
@@ -179,14 +185,14 @@ function FileMenu(props: Props & { projectName: string }) {
             <>
               <button role="menuitem" onClick={choose(props.onNewPage)}>
                 <span>New page</span>
-                <span className="hint">In {props.projectName}</span>
+                <span className="hint">In {props.folderName}</span>
               </button>
               <hr />
               <button role="menuitem" disabled={!!whyNotSave || saving} onClick={choose(() => props.onSave())}>
                 <span>{saving ? 'Saving…' : page.lifeline ? 'Update in Lifeline' : 'Save to Lifeline'}</span>
                 <span className="hint">
                   {whyNotSave ??
-                    (page.lifeline ? `Last saved ${new Date(page.lifeline.savedAt).toLocaleString()}` : props.projectName)}
+                    (page.lifeline ? `Last saved ${new Date(page.lifeline.savedAt).toLocaleString()}` : props.folderName)}
                 </span>
               </button>
               <button role="menuitem" disabled={props.read.kind === 'reading'} onClick={choose(props.onReadNow)}>
@@ -197,9 +203,9 @@ function FileMenu(props: Props & { projectName: string }) {
                 <>
                   <hr />
                   <button role="menuitem" onClick={() => setMoving(true)}>
-                    <span>Move to project…</span>
+                    <span>Move to a thing…</span>
                   </button>
-                  {page.projectId && (
+                  {(page.thingId || page.projectId) && (
                     <button role="menuitem" onClick={choose(() => props.onMove(null))}>
                       <span>Unfile</span>
                     </button>
