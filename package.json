@@ -10,7 +10,9 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "check": "npm run typecheck && npm run build",
+    "check": "npm run typecheck && npm test && npm run build",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.test.ts\"",
+    "ink": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ink.ts",
     "dist": "npm run build && electron-builder --win --publish never"
   },
   "dependencies": {

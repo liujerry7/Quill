@@ -7,7 +7,9 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "strict": true,
     "skipLibCheck": true,
-    "esModuleInterop": true
+    "esModuleInterop": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["src/renderer/**/*", "src/preload/*.d.ts", "src/shared/**/*"]
+  "include": ["src/renderer/**/*", "src/preload/*.d.ts", "src/shared/**/*"],
+  "exclude": ["src/**/*.test.ts"]
 }
