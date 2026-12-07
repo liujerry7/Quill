@@ -76,6 +76,13 @@ at a time), where the sidebar's and the transcript's bars are; they all look the
 come from the **+** on any thing's row or **File ▸ New page**; **✎** renames a page and **×**
 deletes it (into Quill's trash folder). The **«** at the top of the sidebar hides it to a rail.
 
+What you open opens in a **tab** along the top of the content window, as in an editor: pages
+and documents side by side, a new tab beside the one you are on. Opening something already open
+switches to it. Click a tab to go there, drag it along the bar to reorder, and close it with its
+**×** or a middle click; closing the one you are on moves to its right-hand neighbour.
+**Ctrl+Tab** and **Ctrl+Shift+Tab** step along the bar and wrap round. What was open is
+remembered, so Quill comes back to the same tabs, minus anything that has gone since.
+
 Markdown files can sit in a folder beside pages (drop `.md` files onto the window). They're labelled **MD** and open read-only in the content window, read fresh from disk
 each time. Quill only remembers where they are (`%APPDATA%\quill\markdown.json`); removing one
 from Quill leaves the file alone.

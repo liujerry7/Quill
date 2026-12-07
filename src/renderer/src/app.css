@@ -89,6 +89,9 @@ button {
   display: flex;
   flex: 1;
   min-width: 0;
+  /* A flex item will not shrink past its content unless told to, and the canvas inside measures
+     itself from the room it is given: without this the tab bar can push it out of sight. */
+  min-height: 0;
 }
 
 .canvas {
@@ -579,6 +582,11 @@ button {
   max-width: min(720px, calc(100vw - 32px));
 }
 
+/* With tabs open the banner floats under them, so it never hides what is open. */
+.app.has-tabs .banners {
+  top: 44px;
+}
+
 .banner {
   display: flex;
   align-items: center;
@@ -665,6 +673,115 @@ button {
 .page-main .canvas {
   flex: 1;
   min-height: 0;
+}
+
+/* ---- tabs: what is open, above the content window ------------------------------------ */
+
+.content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tab-bar {
+  display: flex;
+  height: 34px;
+  flex-shrink: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: #f9fafb;
+  border-bottom: 1px solid #e5e7eb;
+  scrollbar-width: none;
+}
+
+.tab-bar::-webkit-scrollbar {
+  height: 0;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: 220px;
+  padding-right: 4px;
+  border-right: 1px solid #e5e7eb;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-size: 13px;
+}
+
+.tab:hover {
+  background: #fff;
+}
+
+/* The one you're on: white like the page under it, with the accent along its foot. */
+.tab.on {
+  background: #fff;
+  color: #111827;
+  box-shadow: inset 0 -2px 0 #4f46e5;
+}
+
+.tab.dragging {
+  opacity: 0.5;
+}
+
+/* Where a dragged tab would land. */
+.tab.drop-before::before,
+.tab.drop-after::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: #4f46e5;
+}
+
+.tab.drop-before::before {
+  left: -1px;
+}
+
+.tab.drop-after::after {
+  right: -1px;
+}
+
+.tab-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+  padding: 0 4px 0 10px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab-name .label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-close {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #9ca3af;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tab-close:hover {
+  background: #e5e7eb;
+  color: #111827;
 }
 
 .page-header {
