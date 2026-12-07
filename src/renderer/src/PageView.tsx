@@ -70,6 +70,28 @@ export function PageView({ page, configured, things, onMove, onSaved, onChange, 
       return { ok: true }
     })
   }, [editor])
+  // A page has gone blank with the sidebar still drawn and nothing to see from the outside.
+  // While one is open, check its canvas is still there and note it in trouble.log when it is not.
+  useEffect(() => {
+    let noted = false
+    const timer = setInterval(() => {
+      const el = document.querySelector('.tl-container')
+      const box = el?.getBoundingClientRect()
+      const gone = !el || !box || box.width < 2 || box.height < 2 || !el.querySelector('.tl-canvas')
+      if (gone && !noted) {
+        noted = true
+        const size = box ? `${Math.round(box.width)}x${Math.round(box.height)}` : 'none'
+        // Read back in main, which writes it next to the notes.
+        console.warn(
+          `[quill:blank] page ${page.id} container=${el ? size : 'gone'} canvas=${el?.querySelector('.tl-canvas') ? 'yes' : 'no'} ` +
+            `visibility=${document.visibilityState}`,
+        )
+      }
+      if (!gone) noted = false
+    }, 5000)
+    return () => clearInterval(timer)
+  }, [page.id])
+
   const paper = page.paper ?? 'plain'
 
   const choosePaper = async (p: Paper) => {

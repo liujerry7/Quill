@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { app, BrowserWindow, globalShortcut, ipcMain, shell } from 'electron'
 import path from 'node:path'
@@ -17,6 +18,11 @@ import type { Paper } from '../shared/pages'
 if (process.env.QUILL_USER_DATA) app.setPath('userData', process.env.QUILL_USER_DATA)
 loadEnv()
 
+// Windows works out which windows are hidden behind others so Chromium can stop drawing them,
+// and it gets Quill wrong: the whole window comes up blank and stays blank until something forces
+// a repaint. Quill is one window you sit in front of for hours, so that saving is worth nothing.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion')
+
 // One Quill per data folder: two copies writing the same notes could undo each other's saves.
 // (The installed app and `npm run dev` share %APPDATA%\quill, so this covers both.)
 if (!app.requestSingleInstanceLock()) {
@@ -29,6 +35,18 @@ if (!app.requestSingleInstanceLock()) {
     win.focus()
   })
   start()
+}
+
+/**
+ * A blank page leaves nothing to look at and nothing in the app to read, so the things that can
+ * cause one leave a line in <data folder>\trouble.log with the time they happened.
+ */
+function note(what: string) {
+  try {
+    appendFileSync(path.join(app.getPath('userData'), 'trouble.log'), `${new Date().toISOString()} ${what}\n`)
+  } catch {
+    // Only a breadcrumb: never let it get in the way of the app.
+  }
 }
 
 function registerHandlers() {
@@ -142,8 +160,31 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      // A page left alone is still being written on in a minute: keep its timers and its
+      // drawing at full speed even when Quill is behind another window.
+      backgroundThrottling: false,
     },
   })
+
+  // A page that has gone blank can be looked at in any build, not just a dev one.
+  win.webContents.on('before-input-event', (_e, input) => {
+    if (input.control && input.shift && input.key.toLowerCase() === 'i') win.webContents.toggleDevTools()
+  })
+
+  // The usual reasons a page stops being drawn, written down as they happen.
+  app.on('child-process-gone', (_e, d) => note(`${d.type} process gone: ${d.reason}`))
+  win.webContents.on('render-process-gone', (_e, d) => note(`window process gone: ${d.reason}`))
+  // What the window itself notices about a page that has stopped showing (see PageView).
+  win.webContents.on('console-message', (d) => {
+    if (d.message.startsWith('[quill:')) note(d.message)
+  })
+
+  // Ask for a fresh frame whenever the window comes back, so a page that has stopped being drawn
+  // comes back on a click instead of needing the window resized.
+  const repaint = () => win.webContents.invalidate()
+  win.on('focus', repaint)
+  win.on('restore', repaint)
+  win.on('show', repaint)
 
   // Hold the close until the renderer has written its pending saves.
   win.on('close', (event) => {

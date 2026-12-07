@@ -36,6 +36,10 @@ const SHAPE_UTILS = [
 
 type Loaded = { snapshot: TLStoreSnapshot | undefined }
 
+// ipcRenderer.invoke wraps errors thrown in main; show just the message.
+const cleanError = (err: unknown) =>
+  (err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+
 interface Props {
   pageId: string
   paper: Paper
@@ -46,17 +50,27 @@ interface Props {
 /** One page's canvas: loads its ink, autosaves every change, flushes on switch or close. */
 export function PageCanvas({ pageId, paper, onEditor }: Props) {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
+  // A page whose ink will not load left the canvas blank and said nothing, which looks just like a
+  // page that has stopped being drawn. Say so instead, and offer another go.
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const [editor, setEditor] = useState<Editor | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    api.load(pageId).then((content) => {
-      if (!cancelled) setLoaded({ snapshot: (content as TLStoreSnapshot | null) ?? undefined })
-    })
+    setLoadError(null)
+    api.load(pageId).then(
+      (content) => {
+        if (!cancelled) setLoaded({ snapshot: (content as TLStoreSnapshot | null) ?? undefined })
+      },
+      (err: unknown) => {
+        if (!cancelled) setLoadError(cleanError(err))
+      },
+    )
     return () => {
       cancelled = true
     }
-  }, [pageId])
+  }, [pageId, attempt])
 
   useEffect(() => {
     if (!editor) return
@@ -89,6 +103,15 @@ export function PageCanvas({ pageId, paper, onEditor }: Props) {
     }
   }, [editor, pageId, onEditor])
 
+  if (loadError)
+    return (
+      <div className="empty">
+        <p>This page’s ink wouldn’t load: {loadError}</p>
+        <button className="primary" onClick={() => setAttempt((n) => n + 1)}>
+          Try again
+        </button>
+      </div>
+    )
   if (!loaded) return null
   // A Quill page is one tldraw page, so hide tldraw's own page menu to avoid two kinds of "page".
   return (
